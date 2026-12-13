@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
 using System.Windows.Threading;
 using DaywardGallery.Infrastructure.Windows;
 
@@ -27,29 +29,57 @@ public partial class MainWindow : Window
         Title = WindowsInstallation.DisplayName;
     }
 
-    private void GallerySizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        var narrow = e.NewSize.Width < 680;
-        LibraryColumn.Width = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(250);
-        PreviewColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        var shortGallery = e.NewSize.Height < 300;
-        var compact = narrow && shortGallery;
-        PreviewRow.Height = narrow ? new GridLength(3, GridUnitType.Star) : new GridLength(0);
-        Grid.SetColumn(Preview, narrow ? 0 : 1);
-        Grid.SetRow(Preview, narrow ? 1 : 0);
-        Preview.Margin = narrow ? new Thickness(0, 4, 0, 0) : new Thickness(12, 0, 0, 0);
-        var shortPreview = e.NewSize.Height < (narrow ? 520 : 400);
-        Caption.MaxHeight = compact ? 34 : shortPreview ? 68 : 128;
-        PhotoStatusScroll.MaxHeight = compact ? 28 : 48;
-        Grid.SetRow(HistoryFeedback, compact ? 1 : 2);
-        Grid.SetColumn(HistoryFeedback, compact ? 1 : 0);
-        Grid.SetColumnSpan(HistoryFeedback, compact ? 1 : 2);
-        HistoryFeedback.Margin = compact ? new Thickness(6, 4, 0, 0) : new Thickness(0);
-    }
-
     private void WindowContentSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        RefreshStatusScroll.MaxHeight = e.NewSize.Height < 320 ? 38 : 60;
+        var (width, height) = (e.NewSize.Width, e.NewSize.Height);
+        var grid = (Grid)sender;
+        var compact = width + grid.Margin.Left * 2 < 520 || height + grid.Margin.Top * 2 < 320;
+        grid.Margin = new Thickness(compact ? 8 : 16);
+        TextElement.SetFontSize(RefreshFooter, width < 400 ? 12 : 14);
+        RefreshStatusScroll.MaxHeight = height < 320 ? 38 : 60;
+
+        // Reserve room for a 16:9 wallpaper and its caption and actions.
+        const double detailsHeight = 120;
+        const double aspectRatio = 16.0 / 9;
+        var previewHeight = width / aspectRatio + detailsHeight;
+        var stacked = width < 680 || height >= previewHeight;
+        var maxLibraryWidth = Math.Clamp(width * 0.36, 260, 360);
+        var libraryWidth = Math.Clamp(width - (height - detailsHeight) * aspectRatio - 16, 260, maxLibraryWidth);
+        var fill = new GridLength(1, GridUnitType.Star);
+        LibraryColumn.Width = stacked ? fill : new GridLength(libraryWidth);
+        PreviewColumn.Width = stacked ? new GridLength(0) : fill;
+        var minimumLibraryHeight = height < 420 ? 100 : 160;
+        LibraryRow.Height = stacked ? new GridLength(Math.Max(minimumLibraryHeight, height - previewHeight - 8)) : fill;
+        PreviewRow.Height = stacked ? fill : new GridLength(0);
+        Grid.SetColumn(Preview, stacked ? 0 : 1);
+        Grid.SetRow(Preview, stacked ? 1 : 0);
+        Preview.Margin = stacked ? new Thickness(0, 8, 0, 0) : new Thickness(16, 0, 0, 0);
+    }
+
+    private void PreviewSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compact = e.NewSize.Height < 220;
+        PhotoTitle.FontSize = compact ? 16 : 20;
+        Caption.MaxHeight = compact ? 24 : e.NewSize.Height < 360 ? 68 : 128;
+        Caption.Margin = new Thickness(0, compact ? 4 : 10, 0, 0);
+        Actions.Margin = new Thickness(0, compact ? 4 : 12, 0, 0);
+        PhotoStatusScroll.MaxHeight = compact ? 20 : 48;
+        var iconsOnly = e.NewSize.Width < 460;
+        FolderLabel.Visibility = SourceLabel.Visibility = iconsOnly ? Visibility.Collapsed : Visibility.Visible;
+        SourceIcon.Visibility = iconsOnly ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void PreviewImageSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        PreviewImage.Clip = new RectangleGeometry(new Rect(e.NewSize), 8, 8);
+    }
+
+    private void PhotoListScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.ViewportHeight > 0 && DataContext is MainViewModel gallery)
+        {
+            gallery.UpdateViewport((int)e.VerticalOffset, (int)e.ViewportHeight);
+        }
     }
 
     private void GalleryVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -86,9 +116,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (feedback == GalleryFeedback.BingMetadataCopied)
+        if (feedback == GalleryFeedback.BingCopyrightCopied)
         {
-            ShowToast("Photo source details copied.");
+            ShowToast("Copyright text copied.");
             return;
         }
 
@@ -106,13 +136,7 @@ public partial class MainWindow : Window
             }
         }
 
-        var status = feedback switch
-        {
-            GalleryFeedback.History => HistoryFeedback,
-            GalleryFeedback.Photo => PhotoFeedback,
-            _ => RefreshFeedback
-        };
-        AnnounceStatus(status);
+        AnnounceStatus(feedback == GalleryFeedback.Photo ? PhotoFeedback : RefreshFeedback);
     }
 
     internal void ShowToast(string message)

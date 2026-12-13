@@ -8,14 +8,18 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
 
 1. Run the Debug build. Check that the gallery and tray show **Dayward Gallery Dev** and that
    `DaywardGallery.Dev` beside the executable contains the database and `Logs` folder.
-2. In the gallery, choose **Settings…**. Choose a folder with more than 10 test photos
+2. In the gallery, choose **Settings** (the gear icon). Choose a folder with more than 20 test photos
    in JPEG, PNG, and BMP formats. Include a text file and a photo in a subfolder. Save. Check that
    the gallery shows the top-level photos by newest modification date first.
-3. Add, replace, and remove photos. Press **Alt+R**. Check the list, page boundaries, and current
-   selection. Check that **Load older wallpapers** shows the next photos.
+3. Check the total beside **Wallpapers**. Scroll to the oldest photo and check for gaps or duplicates.
+   Repeat with the arrow keys. Make the window taller than the first 10 rows and check that more
+   photos appear. Add, replace, and remove photos. Use **Refresh wallpapers**, then **Alt+R**.
+   Check the total and the selection. Refresh again with the same files. Check that the preview
+   keeps its size in both wide and stacked layouts. Try an empty folder and check **Choose folder…**.
 4. Select a photo. Check the preview, filename, and localized date. Choose **Show in folder** to
    select the file in File Explorer. **Set as wallpaper** applies the photo and shows a brief result.
-   Repeat with the gallery at its minimum width and height.
+   Repeat at minimum width and height. Check that the selected row, the full preview, and all
+   actions fit. Check the tooltips and keyboard focus on the compact buttons.
 5. Rename the selected folder and put a file at its old path. Refresh. Check the unavailable
    folder message, **Retry**, and **Choose folder…**. Remove the test file and restore the
    folder. Refresh again and confirm that the gallery recovers.
@@ -32,8 +36,8 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
 
 1. Use fresh app data. Before launch, set `ApplicationSettings.BasePath` in `appsettings.json`
    to an empty test folder. Start online. Confirm the available archive downloads, up to 15
-   `Bing-yyyyMMdd.jpg` files. Confirm the newest photo appears first in the gallery. Use
-   **Load older wallpapers** to see the rest. Refresh and check for duplicate dates.
+   `Bing-yyyyMMdd.jpg` files. Confirm the newest photo appears first in the gallery. Scroll down
+   to see the rest. Refresh and check for duplicate dates.
 2. Exit and restart within 12 hours. Check that the time in `bing-wallpaper.json` stays the same
    and that a downloaded photo still opens.
 3. Take the test machine offline and select **Refresh wallpapers**. Check that saved
@@ -45,8 +49,8 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
 5. Select a Bing photo in the gallery. Check its title, caption, credit, and publication date.
    Use Tab to reach **Photo source** and Enter to open it. Use the arrow keys to reach **About this
    photo**, **Open image on Bing**, and **Bing quiz** when they are available. Check the browser
-   destinations. Use **Copy source details (JSON)** and paste into a text editor. Check the market,
-   image URL, and archive fields.
+   destinations. Use **Copy copyright text** and paste into a text editor. Check that the text
+   matches the caption and credit in the preview.
    Press Escape to dismiss the menu and repeat at the minimum window size.
 6. With a saved Bing photo selected, exit and restart offline. Confirm that its credit is still
    visible. Select a local photo and confirm that it shows its filename and modification date.
@@ -54,9 +58,12 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
 
 ## Wallpaper setup and slideshow
 
-1. Open **Settings…** from the gallery. Use **Settings…** in the tray to return to
+1. Press **Alt+E** to open **Settings** from the gallery. Use **Settings…** in the tray to return to
    the same window. Check the label and focus for **Wallpaper folder**.
    Use the native folder picker and test both confirmation and cancellation.
+   In Dayward Gallery Dev, scroll to **Startup and updates**. Check that the version and the
+   installed app requirement are visible. Both checkboxes and **Check for app updates** must
+   be disabled.
 2. Check that **Save** is disabled for a blank path. Try a relative path and a full path occupied
    by a file. Check that **Save** shows the error and keeps the draft open. Use **Copy path** on a
    valid draft and paste it into a test window. Cancel, then reopen setup to check the saved path.
@@ -84,6 +91,21 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
    launch with the setting off. With it on, confirm that the tray is available, the gallery stays
    hidden, and Start opens the same process. Pin the icon outside overflow in Windows taskbar
    settings. Exit, restart, and confirm Windows keeps the choice.
+
+## Window size and position
+
+1. Resize the gallery, Settings, and About at 100%, 125%, 150%, and 200% Windows display scaling.
+   Try Windows Snap and each window's minimum size. Check the preview and photo actions.
+   Scroll Settings to the end and check that **Save** and **Cancel** stay visible. In About,
+   check both tabs, license scrolling, and **Close**.
+2. Position each window separately. Close Settings and About. Hide the gallery, exit from the tray,
+   and restart. Check that each window reopens at its saved position and size. Repeat with a
+   maximized window. Minimize the gallery, exit, and check that the next launch is visible.
+3. Move a window between monitors with different scaling. Disconnect its monitor while the
+   window is visible, while the gallery is hidden, and while the app is closed. Check that
+   the title bar and actions remain reachable when you return to the window.
+4. With the test app closed, put invalid JSON in `window-layout.json` in the test app data folder.
+   Check that the windows open at their defaults and that the next close saves a usable layout.
 
 ## Installed app
 

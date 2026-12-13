@@ -6,21 +6,7 @@ using DaywardGallery.Data.Models;
 namespace DaywardGallery.Wallpapers;
 
 public sealed record BingPhotoDetails(string? Title, string? Copyright, DateOnly? PublishedOn,
-    Uri? AboutUrl, Uri? QuizUrl, Uri? ImageUrl, string Market, string ArchiveEntry)
-{
-    private static readonly JsonSerializerOptions ExportOptions = new() { WriteIndented = true };
-
-    internal string ToJson()
-    {
-        using var entry = JsonDocument.Parse(ArchiveEntry);
-        return JsonSerializer.Serialize(new
-        {
-            market = Market,
-            downloadedImageUrl = ImageUrl?.AbsoluteUri,
-            image = entry.RootElement
-        }, ExportOptions);
-    }
-}
+    Uri? AboutUrl, Uri? QuizUrl, Uri? ImageUrl, string Market, string ArchiveEntry);
 
 internal sealed record BingArchiveImage(
     [property: JsonPropertyName("startdate")] string? StartDate,

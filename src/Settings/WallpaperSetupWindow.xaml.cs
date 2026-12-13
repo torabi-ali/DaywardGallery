@@ -14,10 +14,11 @@ public partial class WallpaperSetupWindow : Window
     public WallpaperSetupWindow()
     {
         InitializeComponent();
-        if (WindowsInstallation.IsDevelopment)
+        Title = $"{WindowsInstallation.DisplayName} settings";
+        if (!WindowsInstallation.IsInstalled)
         {
-            Title = $"{WindowsInstallation.DisplayName} settings";
-            InstalledOptions.Visibility = Visibility.Collapsed;
+            StartAtSignIn.IsEnabled = AutoUpdate.IsEnabled = false;
+            UpdateHelp.Text = "Only the installed app can start at sign-in and check for updates.";
         }
     }
 
@@ -64,7 +65,7 @@ public partial class WallpaperSetupWindow : Window
         }
     }
 
-    private void StatusUpdated(object sender, DataTransferEventArgs e) => Announce(SetupStatus);
+    private void StatusUpdated(object sender, DataTransferEventArgs e) => Announce((TextBlock)sender);
 
     private void Announce(TextBlock feedback)
     {

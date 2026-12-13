@@ -29,17 +29,18 @@ public class MainViewModel : BaseViewModel
     private bool _refreshSucceeded;
     private string? _loadedFolder;
     private IReadOnlyList<ImageInfo> _allImages = [];
+    private int _visibleRows;
     private ImageInfo? _selectedImage;
     private bool _selectedFileExists;
 
     public ReadOnlyObservableCollection<ImageInfo> Images { get; }
-    public RelayCommand LoadOlderWallpapersCommand { get; }
+    public int TotalImageCount => _allImages.Count;
     public RelayCommand SetWallpaperCommand { get; }
     public RelayCommand ShowInFolderCommand { get; }
     public RelayCommand RetryRefreshCommand { get; }
     public RelayCommand ChooseFolderCommand { get; }
     public RelayCommand OpenBingLinkCommand { get; }
-    public RelayCommand CopyBingMetadataCommand { get; }
+    public RelayCommand CopyBingCopyrightCommand { get; }
 
     public string RefreshStatus { get; private set; } = "Scanning the wallpaper folder…";
     public string? GalleryRefreshStatus => UnavailableFolder is { } path ? $"{RefreshStatus} {path}"
@@ -49,7 +50,6 @@ public class MainViewModel : BaseViewModel
     public string? UnavailableFolder { get; private set; }
     public bool CanRetryRefresh { get; private set; }
     public bool CanChooseFolder => UnavailableFolder is not null || _refreshSucceeded && _allImages.Count == 0;
-    public string? HistoryStatus { get; private set; }
     public string? PhotoStatus { get; private set; }
     public string? PreviewPath => _selectedFileExists ? SelectedImage?.Path : null;
 
@@ -86,7 +86,7 @@ public class MainViewModel : BaseViewModel
 
     internal MainViewModel(ApplicationSettings settings, WallpaperLibrary library, ILogger<MainViewModel> logger,
         Action<Action> dispatch, Action<string> setWallpaper, Func<string, Task>? showInFolder = null,
-        BingDownloaderService? bingDownloader = null)
+        BingDownloaderService? bingDownloader = null, Action<string>? copyText = null)
     {
         _settings = settings;
         _library = library;
@@ -95,8 +95,6 @@ public class MainViewModel : BaseViewModel
         _bingDownloader = bingDownloader;
 
         Images = new ReadOnlyObservableCollection<ImageInfo>(_images);
-        LoadOlderWallpapersCommand = new RelayCommand(_ => LoadOlderWallpapers(),
-            _ => _images.Count < _allImages.Count);
         SetWallpaperCommand = new RelayCommand(async _ => await RunFileActionAsync(path =>
         {
             setWallpaper(path);
@@ -119,17 +117,18 @@ public class MainViewModel : BaseViewModel
                 }, "Could not open the Bing link.");
             }
         }, parameter => parameter is Uri);
-        CopyBingMetadataCommand = new RelayCommand(_ =>
+        copyText ??= Clipboard.SetText;
+        CopyBingCopyrightCommand = new RelayCommand(_ =>
         {
-            if (SelectedImage?.BingDetails is { } details)
+            if (SelectedImage?.BingDetails?.Copyright is { } copyright)
             {
                 RunBingAction(() =>
                 {
-                    Clipboard.SetText(details.ToJson());
-                    AnnounceFeedback?.Invoke(GalleryFeedback.BingMetadataCopied);
-                }, "Could not copy photo source details.");
+                    copyText(copyright);
+                    AnnounceFeedback?.Invoke(GalleryFeedback.BingCopyrightCopied);
+                }, "Could not copy copyright text.");
             }
-        }, _ => SelectedImage?.BingDetails is not null);
+        }, _ => SelectedImage?.BingDetails?.Copyright is not null);
 
         Initialization = _refreshTask = InitializeAsync(_refreshCancellation.Token);
     }
@@ -298,6 +297,8 @@ public class MainViewModel : BaseViewModel
         var count = _settings.InitialLoadingImageCount > 0
             ? Math.Min(_settings.InitialLoadingImageCount, MaxFirstPageSize)
             : ApplicationSettings.DefaultInitialLoadingImageCount;
+        // Keep the list scrollable even if a folder change doesn't raise ScrollChanged.
+        count = Math.Max(count, _visibleRows + 1);
         var selection = sameFolder ? SelectedImage?.Path : null;
         if (sameFolder)
         {
@@ -309,7 +310,13 @@ public class MainViewModel : BaseViewModel
         }
 
         _loadedFolder = folder;
+        var previousCount = TotalImageCount;
         _allImages = images;
+        if (previousCount != TotalImageCount)
+        {
+            RaisePropertyChanged(nameof(TotalImageCount));
+        }
+
         var visible = images.Take(count).ToList();
         if (!_images.Select(image => (image.Path, image.ModifiedUtc, image.BingDetails))
             .SequenceEqual(visible.Select(image => (image.Path, image.ModifiedUtc, image.BingDetails))))
@@ -322,21 +329,20 @@ public class MainViewModel : BaseViewModel
 
             SelectedImage = _images.FirstOrDefault(image => image.Path == selection) ?? _images.FirstOrDefault();
         }
-
-        UpdateHistoryStatus(null);
     }
 
-    private void LoadOlderWallpapers()
+    internal void UpdateViewport(int firstRow, int visibleRows)
     {
+        _visibleRows = visibleRows;
+        if (firstRow + visibleRows + 1 < _images.Count || _images.Count == TotalImageCount)
+        {
+            return;
+        }
+
         foreach (var image in _allImages.Skip(_images.Count).Take(ApplicationSettings.DefaultInitialLoadingImageCount))
         {
             _images.Add(image);
         }
-
-        UpdateHistoryStatus(_images.Count < _allImages.Count
-            ? "Older wallpapers loaded." : "All wallpapers are loaded.");
-        AnnounceFeedback?.Invoke(GalleryFeedback.History);
-        CommandManager.InvalidateRequerySuggested();
     }
 
     private async Task RunFileActionAsync(Func<string, Task> action, string failureMessage,
@@ -420,12 +426,6 @@ public class MainViewModel : BaseViewModel
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private void UpdateHistoryStatus(string? status)
-    {
-        HistoryStatus = status;
-        RaisePropertyChanged(nameof(HistoryStatus));
-    }
-
     private void UpdatePhotoStatus(string? status, bool announce = false)
     {
         PhotoStatus = status;
@@ -439,9 +439,8 @@ public class MainViewModel : BaseViewModel
 
 internal enum GalleryFeedback
 {
-    History,
     Photo,
     Refresh,
     WallpaperSet,
-    BingMetadataCopied
+    BingCopyrightCopied
 }

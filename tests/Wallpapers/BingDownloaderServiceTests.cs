@@ -409,9 +409,9 @@ public class BingDownloaderServiceTests
         Assert.IsNull(details.QuizUrl);
         Assert.AreEqual(BingDownloaderService.BaseAddress.GetLeftPart(UriPartial.Authority) + UhdUrl,
             details.ImageUrl?.AbsoluteUri);
-        using var exported = JsonDocument.Parse(details.ToJson());
-        Assert.AreEqual("ja-JP", exported.RootElement.GetProperty("market").GetString());
-        var entry = exported.RootElement.GetProperty("image");
+        using var archive = JsonDocument.Parse(details.ArchiveEntry);
+        Assert.AreEqual("ja-JP", details.Market);
+        var entry = archive.RootElement;
         Assert.AreEqual(title, entry.GetProperty("title").GetString());
         Assert.AreEqual("202612060800", entry.GetProperty("fullstartdate").GetString());
         Assert.AreEqual(42, entry.GetProperty("futurefield").GetInt32());
@@ -461,18 +461,22 @@ public class BingDownloaderServiceTests
                 : ArchiveWithDetails("20261205", "20261204"));
         var library = new WallpaperLibrary(_db);
         var downloader = CreateService(handler, new TestClock(Start));
+        string? copied = null;
         var viewModel = new MainViewModel(new ApplicationSettings { BasePath = folder }, library,
-            NullLogger<MainViewModel>.Instance, action => action(), _ => { }, bingDownloader: downloader);
+            NullLogger<MainViewModel>.Instance, action => action(), _ => { }, bingDownloader: downloader,
+            copyText: text => copied = text);
         await viewModel.Initialization;
 
         Assert.AreEqual(path, viewModel.SelectedImage?.Path);
         Assert.AreEqual("A winter morning", viewModel.SelectedImage?.BingDetails?.Title);
         Assert.AreEqual(ImageUrl, viewModel.SelectedImage?.BingDetails?.ImageUrl?.PathAndQuery);
-        Assert.IsTrue(viewModel.CopyBingMetadataCommand.CanExecute(null));
+        Assert.IsTrue(viewModel.CopyBingCopyrightCommand.CanExecute(null));
+        viewModel.CopyBingCopyrightCommand.Execute(null);
+        Assert.AreEqual(viewModel.SelectedImage!.BingDetails!.Copyright, copied);
         var unmatched = viewModel.Images.Single(image => image.Path == differentPhoto);
         Assert.IsNull(unmatched.BingDetails);
         viewModel.SelectedImage = unmatched;
-        Assert.IsFalse(viewModel.CopyBingMetadataCommand.CanExecute(null));
+        Assert.IsFalse(viewModel.CopyBingCopyrightCommand.CanExecute(null));
         Assert.AreEqual(originalTimestamp, File.GetLastWriteTimeUtc(path));
         CollectionAssert.AreEqual(photo, File.ReadAllBytes(path));
         CollectionAssert.AreEqual(differentBytes, File.ReadAllBytes(differentPhoto));

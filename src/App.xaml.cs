@@ -9,12 +9,14 @@ using DaywardGallery.Infrastructure.Windows;
 using DaywardGallery.Presentation;
 using DaywardGallery.Settings;
 using DaywardGallery.Wallpapers;
+using Microsoft.Win32;
 
 namespace DaywardGallery;
 
 public partial class App : Application
 {
     private readonly IServiceProvider _services;
+    private readonly WindowLayout _layout;
     private TrayIcon? _trayIcon;
     private AppMenuCommands? _commands;
     private DispatcherTimer? _wallpaperRefreshTimer;
@@ -29,6 +31,8 @@ public partial class App : Application
     internal App(IServiceProvider services)
     {
         _services = services;
+        _layout = new WindowLayout(Path.Combine(WindowsInstallation.DataDirectory, "window-layout.json"),
+            services.GetRequiredService<ILogger<App>>());
     }
 
     protected override void OnStartup(StartupEventArgs e)
@@ -37,6 +41,7 @@ public partial class App : Application
         FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
             new FrameworkPropertyMetadata(language));
         base.OnStartup(e);
+        SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
 
         var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;
@@ -53,6 +58,8 @@ public partial class App : Application
         var commands = new AppMenuCommands(this, window, viewModel);
         _commands = commands;
         window.WallpaperSetupButton.Command = commands.WallpaperSetup;
+        window.RefreshButton.Command = commands.Refresh;
+        window.InputBindings.Add(new KeyBinding(commands.WallpaperSetup, Key.E, ModifierKeys.Alt));
         window.InputBindings.Add(new KeyBinding(commands.Refresh, Key.R, ModifierKeys.Alt));
         _trayIcon = new TrayIcon(commands);
         _activationStop = new CancellationTokenSource();
@@ -79,7 +86,7 @@ public partial class App : Application
         _wallpaperRefreshTimer.Start();
         if (!e.Args.Contains(NativeMethods.SignInArgument))
         {
-            window.Show();
+            ShowWindow(window);
         }
         var installation = _services.GetRequiredService<WindowsInstallation>();
         installation.ConfirmStartup();
@@ -128,6 +135,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
         _activationStop?.Cancel();
         _activationStop?.Dispose();
         _wallpaperRefreshTimer?.Stop();
@@ -143,6 +151,7 @@ public partial class App : Application
             return;
         }
 
+        _layout.Save(window);
         window.Hide();
         if (_showedTrayHint)
         {
@@ -185,13 +194,28 @@ public partial class App : Application
 
     internal static void ShowWindow(Window window)
     {
-        window.Show();
         if (window.WindowState == WindowState.Minimized)
         {
             window.WindowState = WindowState.Normal;
         }
 
+        ((App)Current)._layout.Prepare(window);
+        window.Show();
         window.Activate();
+    }
+
+    private void DisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            foreach (Window window in Windows)
+            {
+                if (window.IsVisible)
+                {
+                    WindowLayout.EnsureVisible(window);
+                }
+            }
+        });
     }
 
     internal void ShowNotification(string message, bool warning = false)

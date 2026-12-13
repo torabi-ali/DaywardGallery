@@ -20,19 +20,23 @@ from Bing. It is an independent app by Ali Torabi.
 2. Run the file and confirm installation for your Windows account. **Start when I sign in** is
    selected by default. Clear it to turn off automatic startup. The installer includes .NET.
 3. Use the default `Pictures\DaywardGallery` folder in your user folder. To use your own folder,
-   choose **Settings…** in the gallery, then **Browse…** and **Save**.
+   choose **Settings** (the gear icon), then **Browse…** and **Save**.
 4. Select a photo in the gallery and choose **Set as wallpaper** to apply it.
 
 ## Browse the gallery
 
 The gallery shows JPEG, PNG, and BMP files directly in the active folder, newest modification date
-first. Select a photo to preview it and see its date. Choose **Load older wallpapers** for more photos.
+first. The number beside **Wallpapers** includes all photos in the list. Scroll down or use the
+arrow keys to browse older photos. Select a photo to preview it and see its date.
 Choose **Show in folder** to select the file in File Explorer. Changing folders leaves existing
 photos in place. If the folder becomes unavailable, choose **Retry** or **Choose folder…**.
 
+You can resize or snap the gallery, Settings, and About windows. Each window remembers its size
+and position. If you disconnect its monitor, the window opens on an available screen.
+
 ## Set up a Windows slideshow
 
-1. Choose **Settings…** in the gallery or the tray menu.
+1. Choose **Settings** in the gallery or the tray menu.
 2. Select **Copy path** to copy the wallpaper folder path.
 3. Choose **Open Windows Background settings**. The app saves your edits before opening Settings.
 4. In **Personalization > Background**, select **Slideshow**, choose the copied folder, and set
@@ -44,13 +48,23 @@ The first Bing check downloads up to 15 available wallpapers into the active wal
 The app catches up on missed days the next time it starts, while those wallpapers are still
 available from Bing. It checks every 12 hours while running, even if the gallery is hidden.
 The app retries a failed check in about 15 minutes. To check immediately, choose **Retry**,
-press **Alt+R**, or choose **Refresh wallpapers** from the tray.
+press **Alt+R**, or choose **Refresh wallpapers** in the gallery or the tray menu.
 
 When a photo has source details, the preview shows its title, caption, credit, and publication
 date where available. If Bing omits the title or supplies `Info`, the gallery shows the dated
 filename. Open **Photo source** to browse the available Bing links. Choose
-**Copy source details (JSON)** to copy the complete archive entry. Saved details remain available
+**Copy copyright text** to copy the caption and credit as plain text. Saved details remain available
 offline. The app can add details to older downloads while Bing still lists them and the JPEG matches.
+
+### Bing wallpaper rights
+
+The copyright holders retain their rights to Bing wallpapers. Dayward Gallery's MIT License
+does not cover these images.
+
+Bing wallpapers are for personal, non-commercial use only. You may need permission from the
+copyright holders to redistribute the images or use them commercially.
+
+Dayward Gallery is an independent app and is not affiliated with or endorsed by Microsoft.
 
 ## Use the system tray
 

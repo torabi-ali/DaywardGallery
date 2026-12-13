@@ -1,6 +1,18 @@
 Dayward Gallery third-party notices
 ===================================
 
+Bing wallpaper rights
+---------------------
+The copyright holders retain their rights to Bing wallpapers. Dayward
+Gallery's MIT License does not cover these images.
+
+Bing wallpapers are for personal, non-commercial use only. You may need
+permission from the copyright holders to redistribute the images or use
+them commercially.
+
+Dayward Gallery is an independent app and is not affiliated with or
+endorsed by Microsoft.
+
 .NET, WPF, Windows Forms, Entity Framework Core, and Microsoft libraries
 ------------------------------------------------------------------------
 The MIT license below applies to the open-source components from these

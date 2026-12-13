@@ -53,11 +53,26 @@ shortcut changes, the desktop wallpaper, and the installed update process.
 1. Open the repository folder in VS Code on Windows. Install the recommended **C#** extension
    from Microsoft.
 2. Press **Ctrl+Shift+B** to build the solution in Debug mode.
-3. Set a breakpoint in the C# source. In **Run and Debug**, select **Debug DaywardGallery** and
-   press **F5**. VS Code builds the solution before it starts the WPF app.
+3. Set a breakpoint in `Program.Main`. In **Run and Debug**, select **Debug DaywardGallery** and
+   press **F5**. VS Code builds only the app before it starts the debugger.
 
 The build task uses `dotnet` from VS Code's environment. Run `dotnet --version` in its terminal
 to check which SDK it uses.
+
+### Hot Reload
+
+For C# Hot Reload during F5 debugging, install **C# Dev Kit**. In VS Code **User Settings**,
+enable `csharp.experimental.debug.hotReload`. This machine setting defaults to off.
+With `csharp.debug.hotReloadOnSave` enabled, save a change inside a method and run that
+method again. Check **Output** > **.NET Hot Reload** for diagnostics.
+
+To run without the debugger, select **Tasks: Run Task** > **Watch DaywardGallery**.
+Stop any previous app session first. Save a supported C# edit to apply it.
+The task also watches WPF XAML files. Use **Ctrl+R** in the task terminal to rebuild and
+restart if a change does not appear. Use **Ctrl+C** to stop the task.
+
+To debug the running app, select **Attach to DaywardGallery** and pick the development
+`DaywardGallery.exe` process. Attach again after a restart.
 
 ## Color palette
 
@@ -74,10 +89,22 @@ These sRGB colors come from the 256 × 256 image in [logo.ico](../src/logo.ico).
 
 **Set as wallpaper** and **Open Windows Background settings** share the
 `DaywardActionBrush` gradient in [App.xaml](../src/App.xaml). White text has at least 5:1
-contrast across the gradient. Keep the area around photos neutral.
+contrast across the gradient. The selected row uses the same gradient for its vertical marker.
+Keep the area around photos neutral.
 
-Load Fluent directly in each window so Windows can refresh the theme colors.
+Load Fluent directly in each window so Windows can refresh the theme colors. Keep shared text
+and icon styles in [WindowStyles.xaml](../src/Presentation/WindowStyles.xaml).
 Use Fluent colors for hover, pressed and disabled states and for contrast themes.
+
+## Window layout
+
+The app saves each window's normal size, position, and maximized state in `window-layout.json`
+in the active app data folder. It saves the gallery when you hide it or exit. It saves Settings
+and About when you close them. These changes are independent of **Save** and **Cancel**.
+
+Positions use WPF units relative to the monitor's work area. On startup, the app fits the window
+to that area. If the saved monitor is missing, it centers the window on the screen with the pointer.
+To reset the layout, exit the app and rename `window-layout.json`.
 
 ## Application settings
 
@@ -96,13 +123,14 @@ the file or move it to use the defaults, then select **Retry**.
   Clearing **Automatically update Dayward Gallery** in Settings cancels a background
   download on save. Manual checks and **Restart to update** remain available.
 - `InitialLoadingImageCount` defaults to 10 for missing, invalid, or non-positive values. The first
-  page is capped at 100. **Load older wallpapers** adds up to 10 at a time.
+  page is capped at 100. The list adds up to 10 photos at a time as you scroll or resize the window.
+  The header shows the total number of indexed photos in the folder.
 
 The gallery scans the selected folder on startup, after folder changes, and every five minutes.
-Refresh from the tray or press **Alt+R** to scan immediately. The scan lists JPEG, PNG, and BMP
-files directly in the folder. SQLite stores the file paths and modification times. A successful
-scan removes index entries for photos outside the current folder and for deleted photos. On startup,
-the gallery can show the selected folder's index while the first scan runs.
+Refresh from the gallery or tray, or press **Alt+R** to scan immediately. The scan lists JPEG,
+PNG, and BMP files directly in the folder. SQLite stores the file paths and modification times.
+A successful scan removes index entries for photos outside the current folder and for deleted
+photos. On startup, the gallery can show the selected folder's index while the first scan runs.
 
 ## Bing downloads
 
@@ -123,9 +151,8 @@ name in place. A folder change keeps previously downloaded photos in their origi
 
 SQLite stores each downloaded photo's complete archive entry with its requested market and the
 URL of the saved JPEG. The gallery shows the title, caption, photo credit, and publication date.
-**Photo source** contains the available Bing links and **Copy source details (JSON)**.
-The copy includes the original per-image JSON fields, including any that Bing adds. The archive's
-general interface tooltips apply to the page.
+**Photo source** contains the available Bing links and **Copy copyright text**.
+This command copies the caption and credit as plain text. It is disabled if Bing omits the copyright text.
 
 On upgrade or a change of folder or Bing market, the downloader checks both recent archive pages
 for existing photos. It compares the bytes of an existing JPEG to the UHD or standard image before
@@ -134,7 +161,7 @@ or modification time loses its displayed details until the downloader verifies i
 
 ## Wallpaper setup
 
-Open **Settings…** in the gallery or the tray menu. The window saves edits when you select
+Open **Settings** in the gallery or the tray menu. The window saves edits when you select
 **Save** or **Open Windows Background settings**. You can save app preferences while the
 current photo folder is offline. An unavailable new folder or a settings file error keeps
 the draft open and the active settings in use.

@@ -28,9 +28,9 @@ public class MainViewModelTests
         await viewModel.Initialization;
 
         CollectionAssert.AreEqual(new[] { first }, viewModel.Images.Select(image => image.Path).ToArray());
-        Assert.IsTrue(viewModel.LoadOlderWallpapersCommand.CanExecute(null));
-        viewModel.LoadOlderWallpapersCommand.Execute(null);
-        Assert.IsFalse(viewModel.LoadOlderWallpapersCommand.CanExecute(null));
+        Assert.AreEqual(2, viewModel.TotalImageCount);
+        viewModel.UpdateViewport(0, 1);
+        Assert.AreEqual(first, viewModel.SelectedImage?.Path);
         viewModel.SelectedImage = viewModel.Images[1];
 
         var newest = WritePhoto(folder, "newest.bmp", new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc));
@@ -39,8 +39,60 @@ public class MainViewModelTests
         CollectionAssert.AreEqual(new[] { newest, first, second },
             viewModel.Images.Select(image => image.Path).ToArray());
         Assert.AreEqual(second, viewModel.SelectedImage?.Path);
+        Assert.AreEqual(3, viewModel.TotalImageCount);
         Assert.IsNull(viewModel.GalleryRefreshStatus);
         Assert.AreEqual(3, await db.Images.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task ScrollingNearTheEndLoadsOneBatchAndStopsAtTheLastPhoto()
+    {
+        using var db = _workspace.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var folder = _workspace.GetPath("Photos");
+        var date = DateTime.UtcNow;
+        for (var i = 0; i < 23; i++)
+        {
+            WritePhoto(folder, $"{i}.jpg", date.AddDays(-i));
+        }
+
+        var viewModel = CreateViewModel(db, new ApplicationSettings { BasePath = folder });
+        await viewModel.Initialization;
+
+        Assert.AreEqual(23, viewModel.TotalImageCount);
+        viewModel.UpdateViewport(0, 8);
+        Assert.HasCount(10, viewModel.Images);
+        viewModel.UpdateViewport(1, 8);
+        Assert.HasCount(20, viewModel.Images);
+        viewModel.UpdateViewport(12, 8);
+        viewModel.UpdateViewport(15, 8);
+        Assert.HasCount(23, viewModel.Images);
+        Assert.AreEqual("22.jpg", viewModel.Images[^1].Name);
+        Assert.AreEqual("0.jpg", viewModel.SelectedImage?.Name);
+    }
+
+    [TestMethod]
+    public async Task ChangingFoldersKeepsAShortFirstPageScrollable()
+    {
+        using var db = _workspace.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var settings = new ApplicationSettings
+        {
+            BasePath = _workspace.GetPath("Original"),
+            InitialLoadingImageCount = 1
+        };
+        WritePhoto(settings.BasePath, "original.jpg", DateTime.UtcNow);
+        var viewModel = CreateViewModel(db, settings);
+        await viewModel.Initialization;
+        viewModel.UpdateViewport(0, 1);
+
+        settings.BasePath = _workspace.GetPath("Selected");
+        WritePhoto(settings.BasePath, "first.jpg", DateTime.UtcNow);
+        WritePhoto(settings.BasePath, "second.jpg", DateTime.UtcNow.AddDays(-1));
+        await viewModel.RefreshAsync();
+
+        Assert.HasCount(2, viewModel.Images);
+        Assert.AreEqual("first.jpg", viewModel.SelectedImage?.Name);
     }
 
     [TestMethod]
@@ -69,6 +121,7 @@ public class MainViewModelTests
         await viewModel.RefreshAsync();
 
         Assert.IsEmpty(viewModel.Images);
+        Assert.AreEqual(0, viewModel.TotalImageCount);
         Assert.IsNull(viewModel.SelectedImage);
         Assert.IsTrue(viewModel.CanChooseFolder);
         Assert.IsFalse(await db.Images.AnyAsync());
