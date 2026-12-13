@@ -20,7 +20,7 @@ from Bing. It is an independent app by Ali Torabi.
 2. Run the file and confirm installation for your Windows account. **Start when I sign in** is
    selected by default. Clear it to turn off automatic startup. The installer includes .NET.
 3. Use the default `Pictures\DaywardGallery` folder in your user folder. To use your own folder,
-   choose **Folder and slideshow…** in the gallery, then **Browse…** and **Save**.
+   choose **Settings…** in the gallery, then **Browse…** and **Save**.
 4. Select a photo in the gallery and choose **Set as wallpaper** to apply it.
 
 ## Browse the gallery
@@ -32,7 +32,7 @@ photos in place. If the folder becomes unavailable, choose **Retry** or **Choose
 
 ## Set up a Windows slideshow
 
-1. Choose **Folder and slideshow…** in the gallery or **Wallpaper setup…** in the tray menu.
+1. Choose **Settings…** in the gallery or the tray menu.
 2. Select **Copy path** to copy the wallpaper folder path.
 3. Choose **Open Windows Background settings**. The app saves your edits before opening Settings.
 4. In **Personalization > Background**, select **Slideshow**, choose the copied folder, and set
@@ -47,7 +47,8 @@ The app retries a failed check in about 15 minutes. To check immediately, choose
 press **Alt+R**, or choose **Refresh wallpapers** from the tray.
 
 When a photo has source details, the preview shows its title, caption, credit, and publication
-date where available. Open **Photo source** to browse the available Bing links. Choose
+date where available. If Bing omits the title or supplies `Info`, the gallery shows the dated
+filename. Open **Photo source** to browse the available Bing links. Choose
 **Copy source details (JSON)** to copy the complete archive entry. Saved details remain available
 offline. The app can add details to older downloads while Bing still lists them and the JPEG matches.
 
@@ -60,17 +61,26 @@ and press **Shift+F10**.
 
 While Dayward Gallery runs, it scans local files every five minutes. The tray tooltip shows
 the refresh status. If Windows starts the app at sign-in, the gallery stays hidden until you
-open it. To change the sign-in choice, open **Wallpaper setup…** and use **Start when I sign in**.
+open it. To change the sign-in choice, open **Settings…** and use **Start when I sign in**.
 
 If Windows puts the icon in the hidden icon menu, open **Settings > Personalization > Taskbar**.
 Under **Other system tray icons**, turn on **Dayward Gallery**. [Microsoft taskbar guidance][taskbar]
 
 ## Update and uninstall
 
-Open **Manage app** in the tray menu to see the installed version. Choose **Check for app updates**.
-After the download is ready, choose **Restart to update** to apply it before you exit the app.
-To remove the app, choose **Manage app > Uninstall Dayward Gallery…** or exit the app and
-use **Settings > Apps > Installed apps**. Your settings and photos stay on this PC.
+Automatic updates are on by default. The installed app checks GitHub at startup and every 12 hours.
+It downloads new stable releases in the background and applies a verified update the next time
+the app starts. Closing the gallery keeps the app running in the tray. To turn off automatic updates,
+open **Settings…**, clear **Automatically update Dayward Gallery**, and select **Save**.
+
+Open **Settings…** or **Manage app** in the tray menu to see your version. Choose **Check for app
+updates** to check now. Save any changes in Settings before you choose **Restart to update**.
+With automatic updates off, apply a manual download before you exit. If an update fails,
+use **Check for app updates** to retry.
+
+To remove the app, choose **Manage app > Uninstall Dayward Gallery…** or use
+**Settings > Apps > Installed apps**. Confirm removal in Dayward Gallery. Your settings,
+image history, and photos stay on this PC.
 
 ## Support and development
 

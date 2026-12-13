@@ -12,6 +12,11 @@
                 <!-- Load Fluent per window so WPF refreshes contrast colors on system changes. -->
                 <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="DaywardActionButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                <Style.Triggers>
+                    <StaticResource ResourceKey="DaywardActionColors" />
+                </Style.Triggers>
+            </Style>
             <wallpapers:WallpaperImageConverter x:Key="WallpaperImage" />
             <Style x:Key="GalleryStatusText" TargetType="TextBlock">
                 <Setter Property="TextWrapping" Value="Wrap" />
@@ -48,7 +53,8 @@
         </Grid.RowDefinitions>
 
         <DockPanel Margin="0,0,0,8">
-            <Button x:Name="WallpaperSetupButton" DockPanel.Dock="Right" Content="_Folder and slideshow…" />
+            <Button x:Name="WallpaperSetupButton" DockPanel.Dock="Right" Content="S_ettings…"
+                    ToolTip="Wallpaper folder, slideshow, and app settings" />
             <TextBlock x:Name="LibraryLabel" Text="Wallpapers" FontWeight="SemiBold" VerticalAlignment="Center" />
         </DockPanel>
 
@@ -231,7 +237,7 @@
 
                 <WrapPanel Grid.Row="2" Margin="0,4,0,0">
                     <Button Command="{Binding SetWallpaperCommand}" AutomationProperties.Name="Set as wallpaper"
-                            Style="{DynamicResource AccentButtonStyle}" Margin="0,0,6,2">
+                            Style="{DynamicResource DaywardActionButton}" Margin="0,0,6,2">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE771;" Style="{StaticResource PhotoActionIcon}" Margin="0,0,6,0" />
                             <AccessText Text="_Set as wallpaper" VerticalAlignment="Center" />

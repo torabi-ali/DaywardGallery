@@ -5,5 +5,14 @@
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <presentation:ViewModelLocator x:Key="Locator" />
+        <LinearGradientBrush x:Key="DaywardActionBrush" StartPoint="0,0.5" EndPoint="1,0.5">
+            <GradientStop Color="#005CF8" Offset="0" />
+            <GradientStop Color="#03788A" Offset="1" />
+        </LinearGradientBrush>
+        <DataTrigger x:Key="DaywardActionColors" x:Shared="False"
+                     Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="False">
+            <Setter Property="Button.Background" Value="{StaticResource DaywardActionBrush}" />
+            <Setter Property="Button.Foreground" Value="White" />
+        </DataTrigger>
     </Application.Resources>
 </Application>

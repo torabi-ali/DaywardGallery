@@ -87,11 +87,12 @@ public static partial class NativeMethods
         }
     }
 
-    public static void EnableRunOnStartup()
+    public static void EnableRunOnStartup() => EnableRunOnStartup(Environment.ProcessPath
+        ?? throw new InvalidOperationException("The app executable path is unavailable."));
+
+    internal static void EnableRunOnStartup(string executable)
     {
         using var registryKey = Registry.CurrentUser.CreateSubKey(StartupRegistryKey);
-        var executable = Environment.ProcessPath
-            ?? throw new InvalidOperationException("The app executable path is unavailable.");
         registryKey.SetValue(StartupValueName, SignInCommand(executable));
     }
 

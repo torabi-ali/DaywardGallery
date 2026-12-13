@@ -64,19 +64,75 @@ public class WindowsInstallationTests
     }
 
     [TestMethod]
+    public void StartupHandoffExcludesOtherLaunchesUntilTheChildOwnsTheLock()
+    {
+        var directory = _workspace.DirectoryPath;
+        using var installer = WindowsInstallation.TryAcquireLock(directory);
+        Assert.IsNotNull(installer);
+        using var gate = File.Open(_workspace.GetPath("startup.lock"), FileMode.Open);
+        installer.Dispose();
+        Assert.IsNull(WindowsInstallation.TryAcquireLock(directory));
+        using var child = WindowsInstallation.TryAcquireLock(directory, handoff: true);
+        Assert.IsNotNull(child);
+        gate.Dispose();
+        Assert.IsNull(WindowsInstallation.TryAcquireLock(directory));
+    }
+
+    [TestMethod]
+    public void UninstallKeepsTheExecutableUntilRegistrationIsRemoved()
+    {
+        File.WriteAllText(Installed, "old");
+        var marker = _workspace.GetPath("repair");
+        WindowsInstallation.RemoveInstallation(Installed, marker, () =>
+        {
+            Assert.IsTrue(File.Exists(marker));
+            Assert.IsTrue(File.Exists(Installed));
+        }, () => Assert.Fail("Unexpected rollback."));
+        Assert.IsFalse(File.Exists(Installed));
+        Assert.IsFalse(File.Exists(marker));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void FailedUninstallRestoresRegistrationAndCanBeRetried(bool failRegistration)
+    {
+        File.WriteAllText(Installed, "old");
+        var marker = _workspace.GetPath("repair");
+        var registered = true;
+        using (var locked = File.OpenRead(Installed))
+        {
+            Assert.Throws<IOException>(() => WindowsInstallation.RemoveInstallation(Installed, marker, () =>
+            {
+                registered = false;
+                if (failRegistration)
+                {
+                    throw new IOException("Registration failed.");
+                }
+            }, () => registered = true));
+        }
+        Assert.IsTrue(registered);
+        Assert.IsFalse(File.Exists(marker));
+        Assert.AreEqual("old", File.ReadAllText(Installed));
+        WindowsInstallation.RemoveInstallation(Installed, marker, () => registered = false, () => Assert.Fail());
+        Assert.IsFalse(registered);
+        Assert.IsFalse(File.Exists(Installed));
+    }
+
+    [TestMethod]
     public void LateUninstallHelperAbandonsExpiredRequest()
     {
-        Assert.IsFalse(WindowsInstallation.ConfirmUninstallHandoff(Guid.NewGuid().ToString("N")));
+        Assert.IsFalse(WindowsInstallation.ConfirmHandoff(Guid.NewGuid().ToString("N")));
     }
 
     [TestMethod]
     public async Task UninstallHelperWaitsForParentConfirmation()
     {
         var handoff = Guid.NewGuid().ToString("N");
-        var eventName = $@"Local\DaywardGallery-uninstall-{handoff}";
+        var eventName = $@"Local\DaywardGallery-maintenance-{handoff}";
         using var proceed = new EventWaitHandle(false, EventResetMode.ManualReset, eventName + "-confirmed");
         using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, eventName);
-        var helper = Task.Run(() => WindowsInstallation.ConfirmUninstallHandoff(handoff));
+        var helper = Task.Run(() => WindowsInstallation.ConfirmHandoff(handoff));
         try
         {
             Assert.IsTrue(ready.WaitOne(TimeSpan.FromSeconds(5)));

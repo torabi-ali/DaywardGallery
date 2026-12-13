@@ -41,7 +41,13 @@ internal sealed record BingArchiveImage(
                 return null;
             }
 
-            return new BingPhotoDetails(GetText(image, "title"), GetText(image, "copyright"),
+            var title = GetText(image, "title")?.Trim();
+            if (string.Equals(title, "Info", StringComparison.OrdinalIgnoreCase))
+            {
+                title = null;
+            }
+
+            return new BingPhotoDetails(title, GetText(image, "copyright"),
                 ParseDate(GetText(image, "startdate")),
                 BingDownloaderService.GetBingUri(GetText(image, "copyrightlink"), "/search"),
                 BingDownloaderService.GetBingUri(GetText(image, "quiz"), "/search"),

@@ -8,7 +8,7 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
 
 1. Run the Debug build. Check that the gallery and tray show **Dayward Gallery Dev** and that
    `DaywardGallery.Dev` beside the executable contains the database and `Logs` folder.
-2. In the gallery, choose **Folder and slideshow…**. Choose a folder with more than 10 test photos
+2. In the gallery, choose **Settings…**. Choose a folder with more than 10 test photos
    in JPEG, PNG, and BMP formats. Include a text file and a photo in a subfolder. Save. Check that
    the gallery shows the top-level photos by newest modification date first.
 3. Add, replace, and remove photos. Press **Alt+R**. Check the list, page boundaries, and current
@@ -54,7 +54,7 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
 
 ## Wallpaper setup and slideshow
 
-1. Open **Folder and slideshow…** from the gallery. Use **Wallpaper setup…** in the tray to return to
+1. Open **Settings…** from the gallery. Use **Settings…** in the tray to return to
    the same window. Check the label and focus for **Wallpaper folder**.
    Use the native folder picker and test both confirmation and cancellation.
 2. Check that **Save** is disabled for a blank path. Try a relative path and a full path occupied
@@ -73,10 +73,13 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
    from Start with the icon in tray overflow. Confirm the same window opens and one process remains.
 2. With the gallery hidden, refresh from the tray. Check the notification and the last-check
    time in the tooltip. Use **Exit Dayward Gallery** and confirm the icon and process are gone.
-3. Check keyboard navigation and Narrator in the gallery and Wallpaper setup. Narrator should
+3. Check keyboard navigation and Narrator in the gallery and Settings. Narrator should
    announce the list name, the selected filename and date, input labels, and action results.
 4. Switch Windows between light, dark, and a contrast theme with both windows open. Check text,
-   keyboard focus, and selection. Repeat at a higher display scaling and with the gallery narrow.
+   keyboard focus, and selection. Check **Set as wallpaper** and **Open Windows Background settings**.
+   In light and dark themes, enabled buttons at rest have white text on a blue-to-teal gradient.
+   In a contrast theme, both buttons use system colors. Repeat at a higher display scaling and
+   with the gallery narrow.
 5. For an installed copy, change **Start when I sign in** and sign out and back in. Confirm no
    launch with the setting off. With it on, confirm that the tray is available, the gallery stays
    hidden, and Start opens the same process. Pin the icon outside overflow in Windows taskbar
@@ -102,6 +105,21 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
    and confirm the app restarts at the new version, keeps the selected folder and sign-in choice,
    and removes the helper and backup. The automated tests cover invalid size, checksum, and version.
    [Set up a release test](development.md#verify-the-release)
-4. Test uninstall from the tray. Reinstall, exit the app, and test uninstall from **Installed apps**.
-   Check that both paths remove the executable, shortcut, and startup entry. Reinstall again and
-   confirm that the folder setting and photos are available.
+4. Start the older test version with a new stable test release available. Confirm that the download
+   starts without a prompt. Exit while it downloads. Restart and let the download finish. Exit,
+   disconnect the network, and start again. Confirm the new version opens. Repeat at sign-in
+   and confirm the gallery stays hidden. Check that a second launch opens the same process.
+5. In Settings, confirm **Automatically update Dayward Gallery** is selected on a fresh
+   install and on upgrade from a version without this setting. Clear it during a download and
+   save. Confirm the download stops and the choice persists. Check manually, accept a download,
+   exit, and restart. Confirm the version stays the same. Check manually again and use **Restart
+   to update** with unsaved edits. Confirm that the window keeps the edits. Save them, reopen
+   Settings, and restart to apply the update. Confirm that the version changes and automatic
+   updates stay off. Enable them again while the existing photo folder is disconnected.
+6. In the test profile, alter a staged file before launch. Confirm the installed version opens.
+   Test a release that exits before startup confirmation. Check that the prior version reopens,
+   the Installed apps version matches, and the same release requires a manual retry.
+7. Test uninstall from the tray. Reinstall and use **Installed apps** while the app runs in the
+   tray. Cancel the confirmation once, then confirm removal. Repeat after exiting the app.
+   Check that each uninstall removes the executable, shortcut, Installed apps entry, and startup
+   entry. Reinstall again and confirm that the folder setting and photos are available.

@@ -387,19 +387,22 @@ public class BingDownloaderServiceTests
     }
 
     [TestMethod]
-    public async Task ArchiveDetailsStayWithTheVerifiedPhotoAndKeepUnknownFields()
+    [DataRow("A winter morning", "A winter morning")]
+    [DataRow("Info", "Bing-20261206.jpg")]
+    [DataRow(" INFO ", "Bing-20261206.jpg")]
+    public async Task ArchiveDetailsStayWithTheVerifiedPhotoAndKeepUnknownFields(string title, string expectedName)
     {
         var folder = Directory.CreateDirectory(_workspace.GetPath("Photos")).FullName;
         var library = new WallpaperLibrary(_db);
         var photo = CreateJpeg();
         using var handler = new StubHttpMessageHandler(request => request.RequestUri!.AbsolutePath == "/th"
             ? new HttpResponseMessage { Content = new ByteArrayContent(photo) }
-            : ArchiveWithDetails("20261206"));
+            : ArchiveWithTitle(title, "20261206"));
 
         Assert.AreEqual(BingDownloadResult.Downloaded, await CheckAsync(CreateService(handler, new TestClock(Start)), folder));
         var image = (await library.RefreshAsync(folder, CancellationToken.None)).Single();
         var details = image.BingDetails!;
-        Assert.AreEqual("A winter morning", image.DisplayName);
+        Assert.AreEqual(expectedName, image.DisplayName);
         Assert.AreEqual("A snowy field (© Example Photographer)", details.Copyright);
         Assert.AreEqual(new DateOnly(2026, 12, 6), details.PublishedOn);
         Assert.AreEqual("https://www.bing.com/search?q=winter", details.AboutUrl?.AbsoluteUri);
@@ -409,6 +412,7 @@ public class BingDownloaderServiceTests
         using var exported = JsonDocument.Parse(details.ToJson());
         Assert.AreEqual("ja-JP", exported.RootElement.GetProperty("market").GetString());
         var entry = exported.RootElement.GetProperty("image");
+        Assert.AreEqual(title, entry.GetProperty("title").GetString());
         Assert.AreEqual("202612060800", entry.GetProperty("fullstartdate").GetString());
         Assert.AreEqual(42, entry.GetProperty("futurefield").GetInt32());
 
@@ -500,7 +504,10 @@ public class BingDownloaderServiceTests
         })
     };
 
-    private static HttpResponseMessage ArchiveWithDetails(params string[] dates) => new()
+    private static HttpResponseMessage ArchiveWithDetails(params string[] dates) =>
+        ArchiveWithTitle("A winter morning", dates);
+
+    private static HttpResponseMessage ArchiveWithTitle(string title, params string[] dates) => new()
     {
         Content = JsonContent.Create(new
         {
@@ -510,7 +517,7 @@ public class BingDownloaderServiceTests
                 fullstartdate = date + "0800",
                 url = ImageUrl,
                 urlbase = "/th?id=OHR.Fixture",
-                title = "A winter morning",
+                title,
                 copyright = "A snowy field (© Example Photographer)",
                 copyrightlink = "/search?q=winter",
                 quiz = "https://example.com/search?q=quiz",

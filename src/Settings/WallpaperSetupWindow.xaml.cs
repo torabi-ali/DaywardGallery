@@ -16,8 +16,8 @@ public partial class WallpaperSetupWindow : Window
         InitializeComponent();
         if (WindowsInstallation.IsDevelopment)
         {
-            Title = $"{WindowsInstallation.DisplayName} – Wallpaper setup";
-            StartupOption.Visibility = Visibility.Collapsed;
+            Title = $"{WindowsInstallation.DisplayName} settings";
+            InstalledOptions.Visibility = Visibility.Collapsed;
         }
     }
 

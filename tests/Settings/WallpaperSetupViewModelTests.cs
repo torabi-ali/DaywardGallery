@@ -41,6 +41,31 @@ public class WallpaperSetupViewModelTests
     }
 
     [TestMethod]
+    public void SavingOnlyTheUpdateChoiceAppliesItAfterPersistence()
+    {
+        using var workspace = new TestWorkspace();
+        var service = new SettingService(workspace.GetPath("appsettings.json"));
+        var settings = service.LoadData() with { BasePath = workspace.DirectoryPath };
+        var applied = new List<bool>();
+        var viewModel = CreateSetup(service, settings, applyStartup: _ => { }, updatesChanged: enabled =>
+        {
+            Assert.AreEqual(enabled, service.LoadData().AutomaticUpdates);
+            Assert.AreEqual(enabled, settings.AutomaticUpdates);
+            applied.Add(enabled);
+        });
+        Assert.IsTrue(viewModel.AutomaticUpdates);
+        viewModel.AutomaticUpdates = false;
+        viewModel.SaveCommand.Execute(null);
+
+        var reopened = CreateSetup(service, service.LoadData(), applyStartup: _ => { }, updatesChanged: applied.Add);
+        Assert.IsFalse(reopened.AutomaticUpdates);
+        reopened.AutomaticUpdates = true;
+        reopened.SaveCommand.Execute(null);
+        Assert.IsTrue(service.LoadData().AutomaticUpdates);
+        CollectionAssert.AreEqual(new[] { false, true }, applied);
+    }
+
+    [TestMethod]
     [DataRow("{ \"ApplicationSettings\": ", false, DisplayName = "Malformed JSON")]
     [DataRow("{}", true, DisplayName = "Locked settings file")]
     public void HandoffStopsOnSaveFailureAndLeavesTheDraftOpen(string originalContents, bool lockFile)
@@ -52,19 +77,40 @@ public class WallpaperSetupViewModelTests
         var service = new SettingService(settingsPath);
         var savedSettings = new ApplicationSettings { BasePath = workspace.DirectoryPath, RunOnStartup = true };
         var originalSettings = savedSettings with { };
-        var viewModel = CreateSetup(service, savedSettings);
+        var viewModel = CreateSetup(service, savedSettings, updatesChanged: _ => Assert.Fail("Unexpected change."));
+        viewModel.AutomaticUpdates = false;
         var folder = workspace.GetPath("Wallpapers");
         viewModel.WallpaperFolder = folder;
         viewModel.RunOnStartup = false;
 
         viewModel.OpenBackgroundSettingsCommand.Execute(null);
 
-        StringAssert.Contains(viewModel.Status, "Could not save wallpaper setup");
+        StringAssert.Contains(viewModel.Status, "Could not save settings");
         Assert.AreEqual(originalContents, File.ReadAllText(settingsPath));
         Assert.AreEqual(originalSettings, savedSettings);
         Assert.AreEqual(folder, viewModel.WallpaperFolder);
         Assert.IsFalse(viewModel.RunOnStartup);
         Assert.IsFalse(viewModel.CloseWindowFlag);
+    }
+
+    [TestMethod]
+    public void CanDisableUpdatesWhenTheExistingPhotoFolderIsUnavailable()
+    {
+        using var workspace = new TestWorkspace();
+        var service = new SettingService(workspace.GetPath("appsettings.json"));
+        var settings = service.LoadData() with { BasePath = workspace.GetPath("Offline") };
+        File.WriteAllText(settings.BasePath, "Unavailable photo folder");
+        var viewModel = CreateSetup(service, settings, applyStartup: _ => { });
+
+        Assert.IsFalse(viewModel.HasChanges);
+        viewModel.AutomaticUpdates = false;
+        Assert.IsTrue(viewModel.HasChanges);
+        viewModel.SaveCommand.Execute(null);
+
+        Assert.IsTrue(viewModel.CloseWindowFlag);
+        Assert.IsFalse(viewModel.HasChanges);
+        Assert.IsFalse(service.LoadData().AutomaticUpdates);
+        Assert.AreEqual("Unavailable photo folder", File.ReadAllText(settings.BasePath));
     }
 
     [TestMethod]
@@ -238,21 +284,23 @@ public class WallpaperSetupViewModelTests
         var viewModel = CreateSetup(new StubSettingService(), savedSettings);
         viewModel.WallpaperFolder = "edited";
         viewModel.RunOnStartup = true;
+        viewModel.AutomaticUpdates = false;
 
         viewModel.CancelCommand.Execute(null);
 
         Assert.AreEqual("original", savedSettings.BasePath);
+        Assert.IsTrue(savedSettings.AutomaticUpdates);
         Assert.IsFalse(savedSettings.RunOnStartup);
         Assert.IsTrue(viewModel.CloseWindowFlag);
     }
 
     private static WallpaperSetupViewModel CreateSetup(ISettingService service, ApplicationSettings savedSettings,
         Action<ApplicationSettings>? applyStartup = null, Action<string>? copyPath = null,
-        Action<string>? openSettings = null) =>
+        Action<string>? openSettings = null, Action<bool>? updatesChanged = null) =>
         new(service, savedSettings, NullLogger<WallpaperSetupViewModel>.Instance,
             applyStartup ?? (_ => Assert.Fail("Startup settings were applied.")),
             copyPath ?? (_ => Assert.Fail("The folder path was copied.")),
-            openSettings ?? (_ => Assert.Fail("Windows Background settings opened.")));
+            openSettings ?? (_ => Assert.Fail("Windows Background settings opened.")), updatesChanged: updatesChanged);
 
     private sealed class StubSettingService : ISettingService
     {

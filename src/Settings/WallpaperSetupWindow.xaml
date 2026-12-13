@@ -5,12 +5,18 @@
         DataContext="{Binding Source={StaticResource Locator}, Path=WallpaperSetupViewModel}"
         presentation:CloseAction.CloseCommand="{Binding CloseWindowFlag}"
         FocusManager.FocusedElement="{Binding ElementName=FolderPath}"
-        Title="Wallpaper setup" SizeToContent="Height" Width="550" MinWidth="380">
+        Title="Dayward Gallery settings" SizeToContent="Height" Width="550" MinWidth="380"
+        MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="DaywardActionButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                <Style.Triggers>
+                    <StaticResource ResourceKey="DaywardActionColors" />
+                </Style.Triggers>
+            </Style>
             <Style x:Key="SetupFeedback" TargetType="TextBlock">
                 <Setter Property="TextWrapping" Value="Wrap" />
                 <Setter Property="Margin" Value="0,8,0,0" />
@@ -26,44 +32,65 @@
     <Window.InputBindings>
         <KeyBinding Key="Escape" Command="{Binding CancelCommand}" />
     </Window.InputBindings>
-    <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="24">
-            <Label Target="{Binding ElementName=FolderPath}" Content="_Wallpaper folder"
-                   Padding="0,0,0,6" FontWeight="SemiBold" />
-            <TextBox x:Name="FolderPath" Text="{Binding WallpaperFolder, UpdateSourceTrigger=PropertyChanged}"
-                     AutomationProperties.Name="Wallpaper folder" />
-            <TextBlock x:Name="FolderFeedback" Style="{StaticResource SetupFeedback}"
-                       Text="{Binding FolderError, TargetNullValue='', NotifyOnTargetUpdated=True}"
-                       TargetUpdated="FolderFeedbackUpdated" />
-            <WrapPanel Margin="0,8,0,0">
-                <Button Content="_Browse…" Click="BrowseFolder" Margin="0,0,8,4" />
-                <Button Content="_Copy path" Command="{Binding CopyPathCommand}" Margin="0,0,0,4" />
-            </WrapPanel>
-            <TextBlock Text="The gallery shows photos from this folder and saves new daily wallpapers here."
-                       TextWrapping="Wrap" Margin="0,4,0,0" />
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,20,24,4">
+                <Label Target="{Binding ElementName=FolderPath}" Content="_Wallpaper folder"
+                       Padding="0,0,0,6" FontWeight="SemiBold" />
+                <TextBox x:Name="FolderPath" Text="{Binding WallpaperFolder, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="Wallpaper folder" />
+                <TextBlock x:Name="FolderFeedback" Style="{StaticResource SetupFeedback}"
+                           Text="{Binding FolderError, TargetNullValue='', NotifyOnTargetUpdated=True}"
+                           TargetUpdated="FolderFeedbackUpdated" />
+                <WrapPanel Margin="0,8,0,0">
+                    <Button Content="_Browse…" Click="BrowseFolder" Margin="0,0,8,4" />
+                    <Button Content="_Copy path" Command="{Binding CopyPathCommand}" Margin="0,0,0,4" />
+                </WrapPanel>
+                <TextBlock Text="The gallery shows photos from this folder and saves new daily wallpapers here."
+                           TextWrapping="Wrap" Margin="0,4,0,0" />
 
-            <Separator Margin="0,16" />
-            <TextBlock Text="Windows slideshow" FontWeight="SemiBold" />
-            <TextBlock Text="In Windows Background settings, select Slideshow and choose the folder above."
-                       TextWrapping="Wrap" Margin="0,6,0,10" />
-            <Button Command="{Binding OpenBackgroundSettingsCommand}"
-                    AutomationProperties.Name="Open Windows Background settings"
-                    Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left">
-                <AccessText>_Open Windows Background settings</AccessText>
-            </Button>
+                <Separator Margin="0,10" />
+                <TextBlock Text="Windows slideshow" FontWeight="SemiBold" />
+                <TextBlock Text="In Windows Background settings, select Slideshow and choose the folder above."
+                           TextWrapping="Wrap" Margin="0,6,0,10" />
+                <Button Command="{Binding OpenBackgroundSettingsCommand}"
+                        AutomationProperties.Name="Open Windows Background settings"
+                        Style="{DynamicResource DaywardActionButton}" HorizontalAlignment="Left">
+                    <AccessText>_Open Windows Background settings</AccessText>
+                </Button>
 
-            <StackPanel x:Name="StartupOption" Margin="0,16,0,0">
-                <CheckBox Content="Start when I sign _in"
-                          IsChecked="{Binding RunOnStartup, UpdateSourceTrigger=PropertyChanged}" />
+                <StackPanel x:Name="InstalledOptions">
+                    <Separator Margin="0,10" />
+                    <TextBlock Text="Dayward Gallery" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <CheckBox Content="Start when I sign _in"
+                              IsChecked="{Binding RunOnStartup, UpdateSourceTrigger=PropertyChanged}" />
+                    <CheckBox Content="Automatically _update Dayward Gallery" Margin="0,6,0,0"
+                              IsChecked="{Binding AutomaticUpdates, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Text="Updates download in the background and install the next time the app starts."
+                               TextWrapping="Wrap" Margin="28,2,0,0" />
+                    <StackPanel x:Name="UpdateControls" DataContext="{x:Null}" Margin="0,10,0,0">
+                        <WrapPanel>
+                            <Button Content="{Binding UpdateMenuText}" Command="{Binding Update}" />
+                            <TextBlock Text="{Binding InstalledVersion, StringFormat=Version {0}}"
+                                       Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding UpdateStatus, TargetNullValue='', NotifyOnTargetUpdated=True}"
+                                   Style="{StaticResource SetupFeedback}" TargetUpdated="StatusUpdated" />
+                    </StackPanel>
+                </StackPanel>
+
+                <TextBlock x:Name="SetupStatus" Style="{StaticResource SetupFeedback}"
+                           Text="{Binding Status, TargetNullValue='', NotifyOnTargetUpdated=True}"
+                           TargetUpdated="StatusUpdated" />
             </StackPanel>
-
-            <TextBlock x:Name="SetupStatus" Style="{StaticResource SetupFeedback}"
-                       Text="{Binding Status, TargetNullValue='', NotifyOnTargetUpdated=True}"
-                       TargetUpdated="StatusUpdated" />
-            <WrapPanel HorizontalAlignment="Right" Margin="0,20,0,0">
-                <Button Content="_Save" Command="{Binding SaveCommand}" IsDefault="True" MinWidth="80" Margin="0,0,8,0" />
-                <Button Content="Ca_ncel" Command="{Binding CancelCommand}" MinWidth="80" />
-            </WrapPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+        <WrapPanel Grid.Row="1" HorizontalAlignment="Right" Margin="24,12,24,20">
+            <Button Content="_Save" Command="{Binding SaveCommand}" IsDefault="True" MinWidth="80" Margin="0,0,8,0" />
+            <Button Content="Ca_ncel" Command="{Binding CancelCommand}" MinWidth="80" />
+        </WrapPanel>
+    </Grid>
 </Window>

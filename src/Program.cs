@@ -59,6 +59,10 @@ internal static class Program
             {
                 return 1;
             }
+            if (services.GetRequiredService<WindowsInstallation>().TryApplyStagedUpdate(settings.AutomaticUpdates))
+            {
+                return 0;
+            }
 
             services.GetRequiredService<ApplicationDbContext>().Database.Migrate();
             try

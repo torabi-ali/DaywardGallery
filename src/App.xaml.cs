@@ -16,6 +16,7 @@ public partial class App : Application
 {
     private readonly IServiceProvider _services;
     private TrayIcon? _trayIcon;
+    private AppMenuCommands? _commands;
     private DispatcherTimer? _wallpaperRefreshTimer;
     private MainViewModel? _mainViewModel;
     private CancellationTokenSource? _activationStop;
@@ -50,31 +51,48 @@ public partial class App : Application
         var viewModel = _services.GetRequiredService<MainViewModel>();
         _mainViewModel = viewModel;
         var commands = new AppMenuCommands(this, window, viewModel);
+        _commands = commands;
         window.WallpaperSetupButton.Command = commands.WallpaperSetup;
         window.InputBindings.Add(new KeyBinding(commands.Refresh, Key.R, ModifierKeys.Alt));
         _trayIcon = new TrayIcon(commands);
         _activationStop = new CancellationTokenSource();
         _ = GalleryActivation.ForCurrentProcess().ListenAsync(
             () => Dispatcher.BeginInvoke(() => ShowWindow(window)),
-            _services.GetRequiredService<ILogger<App>>(), _activationStop.Token);
+            _services.GetRequiredService<ILogger<App>>(), _activationStop.Token,
+            () => Dispatcher.BeginInvoke(() => commands.Uninstall.Execute(null)));
         viewModel.AnnounceFeedback += feedback =>
         {
             if (feedback == GalleryFeedback.Refresh && !window.IsActive
                 && _wallpaperRefreshTimer is { IsEnabled: true })
             {
                 var message = viewModel.UnavailableFolder is null ? viewModel.RefreshStatus
-                    : "Wallpaper folder unavailable. Choose a folder in Wallpaper setup.";
+                    : "Wallpaper folder unavailable. Choose a folder in Settings.";
                 _trayIcon?.ShowNotification(message, warning: viewModel.CanRetryRefresh);
             }
         };
         _wallpaperRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
-        _wallpaperRefreshTimer.Tick += (_, _) => _ = viewModel.RefreshAsync();
+        _wallpaperRefreshTimer.Tick += (_, _) =>
+        {
+            _ = viewModel.RefreshAsync();
+            commands.CheckAutomatically();
+        };
         _wallpaperRefreshTimer.Start();
-        if (e.Args is not [NativeMethods.SignInArgument])
+        if (!e.Args.Contains(NativeMethods.SignInArgument))
         {
             window.Show();
         }
+        var installation = _services.GetRequiredService<WindowsInstallation>();
+        installation.ConfirmStartup();
+        if (installation.UpdateFailure is { } failure)
+        {
+            _services.GetRequiredService<ILogger<App>>().LogWarning(failure, "Could not apply the staged update.");
+            ShowNotification($"Update failed. Version {WindowsInstallation.CurrentVersion} is running. "
+                + "Try again from Manage app.", warning: true);
+        }
+        SetAutomaticUpdates(_services.GetRequiredService<ApplicationSettings>().AutomaticUpdates);
     }
+
+    internal void SetAutomaticUpdates(bool enabled) => _commands?.SetAutomaticUpdates(enabled);
 
     internal async Task ExitAsync(Action? prepareExit = null)
     {
@@ -152,8 +170,12 @@ public partial class App : Application
 
     internal static void ShowWallpaperSetup(bool focusFolder = false)
     {
-        var window = Current.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault()
-            ?? ServiceProvider.GetRequiredService<WallpaperSetupWindow>();
+        var window = Current.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault();
+        if (window is null)
+        {
+            window = ServiceProvider.GetRequiredService<WallpaperSetupWindow>();
+            window.UpdateControls.DataContext = ((App)Current)._commands;
+        }
         ShowWindow(window);
         if (focusFolder)
         {
@@ -189,7 +211,7 @@ public partial class App : Application
         var path = _services.GetRequiredService<ApplicationSettings>().BasePath;
         if (!Directory.Exists(path))
         {
-            ShowNotification("The wallpapers folder is unavailable. Choose a folder in Wallpaper setup.",
+            ShowNotification("The wallpapers folder is unavailable. Choose a folder in Settings.",
                 warning: true);
             return;
         }

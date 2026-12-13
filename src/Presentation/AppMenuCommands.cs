@@ -15,6 +15,12 @@ internal sealed class AppMenuCommands : BaseViewModel
     private readonly MainViewModel _gallery;
     private MaintenanceStage? _maintenanceStage;
     private ReleaseUpdate? _pendingUpdate;
+    private DateTimeOffset _nextCheck;
+    private bool _automaticUpdates;
+    private bool _backgroundCheck;
+    private string? _updateResult;
+    private CancellationTokenSource? _download;
+    private Task _checkTask = Task.CompletedTask;
     private bool _exiting;
 
     public RelayCommand Open { get; }
@@ -27,16 +33,22 @@ internal sealed class AppMenuCommands : BaseViewModel
     public RelayCommand Update { get; }
     public RelayCommand Uninstall { get; }
     public bool IsInstalled => WindowsInstallation.IsInstalled;
-    public string UpdateMenuText => _pendingUpdate is null ? "&Check for app updates" : "&Restart to update";
-    public string Status => _maintenanceStage switch
+    public Version InstalledVersion => WindowsInstallation.CurrentVersion;
+    public string UpdateMenuText => _pendingUpdate is null ? "Check for app updates" : "Restart to update";
+    public string? UpdateStatus => _maintenanceStage switch
     {
-        MaintenanceStage.ConfirmUninstall => "Confirm uninstall",
-        MaintenanceStage.Uninstalling => "Preparing to uninstall…",
         MaintenanceStage.Checking => "Checking for app updates…",
         MaintenanceStage.Downloading => "Downloading app update…",
         MaintenanceStage.Verifying => "Verifying the downloaded update…",
         MaintenanceStage.Restarting => "Preparing to restart…",
-        _ => _pendingUpdate is { } update ? $"Update {update.Version} ready to apply" : _gallery.RefreshStatus
+        _ => _updateResult
+    };
+    public string Status => _maintenanceStage switch
+    {
+        MaintenanceStage.ConfirmUninstall => "Confirm uninstall",
+        MaintenanceStage.Uninstalling => "Preparing to uninstall…",
+        null => _pendingUpdate is { } update ? $"Update {update.Version} ready to apply" : _gallery.RefreshStatus,
+        _ => UpdateStatus ?? _gallery.RefreshStatus
     };
 
     public AppMenuCommands(App app, MainWindow window, MainViewModel gallery)
@@ -56,10 +68,10 @@ internal sealed class AppMenuCommands : BaseViewModel
         WallpaperSetup = new(_ => App.ShowWallpaperSetup());
         Hide = new(_ => app.HideGallery(), _ => window.IsVisible);
         window.IsVisibleChanged += (_, _) => CommandManager.InvalidateRequerySuggested();
-        Exit = new(async _ => await ExitAsync(), _ => _maintenanceStage is null && !_exiting);
+        Exit = new(async _ => await ExitAsync(), _ => CanExit);
         About = new(_ => App.ShowWindow(app.Windows.OfType<AboutWindow>().FirstOrDefault() ?? new AboutWindow()));
-        Update = new(async _ => await RunMaintenanceAsync(uninstall: false), CanManage);
-        Uninstall = new(async _ => await RunMaintenanceAsync(uninstall: true), CanManage);
+        Update = new(async _ => await UpdateAsync(automatic: false), CanManage);
+        Uninstall = new(async _ => await UninstallAsync(), _ => IsInstalled && CanExit);
         gallery.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(MainViewModel.RefreshStatus))
@@ -71,16 +83,92 @@ internal sealed class AppMenuCommands : BaseViewModel
 
     private bool CanManage(object? parameter) => IsInstalled && _maintenanceStage is null && !_exiting;
 
+    private bool CanExit => !_exiting && (_maintenanceStage is null || _download is not null);
+
+    internal void SetAutomaticUpdates(bool enabled)
+    {
+        _automaticUpdates = enabled;
+        if (enabled)
+        {
+            _nextCheck = DateTimeOffset.MinValue;
+            CheckAutomatically();
+        }
+        else if (_backgroundCheck)
+        {
+            _download?.Cancel();
+        }
+        if (_pendingUpdate is not null)
+        {
+            _updateResult = ReadyMessage(_pendingUpdate);
+            RaisePropertyChanged(nameof(UpdateStatus));
+        }
+    }
+
+    internal void CheckAutomatically()
+    {
+        if (_automaticUpdates && _pendingUpdate is null && DateTimeOffset.UtcNow >= _nextCheck)
+        {
+            _ = UpdateAsync(automatic: true);
+        }
+    }
+
+    private Task UpdateAsync(bool automatic)
+    {
+        if (!CanManage(null))
+        {
+            return Task.CompletedTask;
+        }
+        if (_pendingUpdate is { } pending)
+        {
+            return RestartAsync(pending);
+        }
+        _checkTask = RunCheckAsync(automatic);
+        return _checkTask;
+    }
+
+    private async Task UninstallAsync()
+    {
+        if (!IsInstalled || !CanExit)
+        {
+            return;
+        }
+        _download?.Cancel();
+        await _checkTask;
+        if (!CanManage(null))
+        {
+            return;
+        }
+        SetMaintenanceStage(MaintenanceStage.ConfirmUninstall);
+        try
+        {
+            if (ConfirmUninstall())
+            {
+                SetMaintenanceStage(MaintenanceStage.Uninstalling);
+                await ExitAsync(WindowsInstallation.StartUninstall);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogFailure(ex);
+            _app.ShowNotification("Could not start uninstall. Try again from Manage app.", warning: true);
+        }
+        finally
+        {
+            SetMaintenanceStage(null);
+        }
+    }
+
     private void SetMaintenanceStage(MaintenanceStage? stage)
     {
         _maintenanceStage = stage;
         RaisePropertyChanged(nameof(Status));
+        RaisePropertyChanged(nameof(UpdateStatus));
         CommandManager.InvalidateRequerySuggested();
     }
 
     private async Task ExitAsync(Action? prepareExit = null)
     {
-        if (_exiting || (prepareExit is null && _maintenanceStage is not null))
+        if (_exiting || (prepareExit is null && !CanExit))
         {
             return;
         }
@@ -89,6 +177,8 @@ internal sealed class AppMenuCommands : BaseViewModel
         CommandManager.InvalidateRequerySuggested();
         try
         {
+            _download?.Cancel();
+            await _checkTask;
             await _app.ExitAsync(prepareExit);
         }
         catch
@@ -99,56 +189,42 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
     }
 
-    private async Task RunMaintenanceAsync(bool uninstall)
-    {
-        if (!CanManage(null))
-        {
-            return;
-        }
+    private void LogFailure(Exception ex) =>
+        App.ServiceProvider.GetRequiredService<ILogger<AppMenuCommands>>().LogError(ex,
+            "DaywardGallery maintenance failed during {Stage}. {FailureReason}", _maintenanceStage, ex.Message);
 
-        var pendingUpdate = _pendingUpdate;
-        var updateStage = pendingUpdate is null ? MaintenanceStage.Checking : MaintenanceStage.Verifying;
-        SetMaintenanceStage(uninstall ? MaintenanceStage.ConfirmUninstall : updateStage);
+    private async Task RestartAsync(ReleaseUpdate update)
+    {
+        SetMaintenanceStage(MaintenanceStage.Verifying);
         try
         {
-            if (uninstall)
+            await ReleaseUpdates.VerifyStagedUpdateAsync(WindowsInstallation.PendingExecutable, update);
+            var setup = _app.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault();
+            if (setup?.DataContext is WallpaperSetupViewModel { HasChanges: true })
             {
-                if (ConfirmUninstall())
-                {
-                    SetMaintenanceStage(MaintenanceStage.Uninstalling);
-                    await ExitAsync(WindowsInstallation.StartUninstall);
-                }
+                App.ShowWindow(setup);
+                MessageBox.Show(setup, "Save or cancel your changes in Settings before restarting.",
+                    WindowsInstallation.ProductName, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
             }
-            else if (pendingUpdate is not null)
-            {
-                await ReleaseUpdates.VerifyStagedUpdateAsync(WindowsInstallation.PendingExecutable, pendingUpdate);
-                SetMaintenanceStage(MaintenanceStage.Restarting);
-                var installation = App.ServiceProvider.GetRequiredService<WindowsInstallation>();
-                await ExitAsync(installation.ApplyUpdate);
-            }
-            else
-            {
-                await CheckForUpdatesAsync();
-            }
+            SetMaintenanceStage(MaintenanceStage.Restarting);
+            var installation = App.ServiceProvider.GetRequiredService<WindowsInstallation>();
+            await ExitAsync(() => installation.ApplyUpdate(update));
         }
         catch (Exception ex)
         {
-            App.ServiceProvider.GetRequiredService<ILogger<AppMenuCommands>>().LogError(ex,
-                "DaywardGallery maintenance failed during {Stage}. {FailureReason}", _maintenanceStage, ex.Message);
+            LogFailure(ex);
             if (_maintenanceStage == MaintenanceStage.Verifying)
             {
+                WindowsInstallation.ClearStagedUpdate();
                 _pendingUpdate = null;
                 RaisePropertyChanged(nameof(UpdateMenuText));
+                ReportUpdate("Could not verify the download. Check for updates again.", warning: true);
             }
-            var message = _maintenanceStage switch
+            else
             {
-                MaintenanceStage.Checking => "Could not check for app updates.",
-                MaintenanceStage.Downloading => "Could not download or verify the app update.",
-                MaintenanceStage.Verifying => "Could not verify the downloaded update.",
-                MaintenanceStage.Restarting => "Could not restart to apply the app update.",
-                _ => "Could not start uninstall."
-            };
-            _app.ShowNotification($"{message} Try again from Manage app.", warning: true);
+                ReportUpdate("Could not restart to apply the update. Try again.", warning: true);
+            }
         }
         finally
         {
@@ -156,37 +232,93 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
     }
 
-    private async Task CheckForUpdatesAsync()
+    private async Task RunCheckAsync(bool automatic)
+    {
+        using var download = new CancellationTokenSource();
+        _download = download;
+        _backgroundCheck = automatic;
+        _updateResult = null;
+        SetMaintenanceStage(MaintenanceStage.Checking);
+        try
+        {
+            await CheckForUpdatesAsync(automatic, download.Token);
+            _nextCheck = DateTimeOffset.UtcNow.AddHours(12);
+        }
+        catch (OperationCanceledException) when (download.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            LogFailure(ex);
+            _nextCheck = DateTimeOffset.UtcNow.AddHours(1);
+            var message = _maintenanceStage == MaintenanceStage.Checking
+                ? "Could not check for app updates." : "Could not download or verify the update.";
+            if (automatic)
+            {
+                _updateResult = message + " Dayward Gallery will try again later.";
+            }
+            else
+            {
+                ReportUpdate(message + " Try again.", warning: true);
+            }
+        }
+        finally
+        {
+            _download = null;
+            _backgroundCheck = false;
+            SetMaintenanceStage(null);
+        }
+    }
+
+    private async Task CheckForUpdatesAsync(bool automatic, CancellationToken cancellationToken)
     {
         var updater = App.ServiceProvider.GetRequiredService<ReleaseUpdates>();
-        var installedVersion = WindowsInstallation.CurrentVersion;
-        var check = await updater.CheckAsync(installedVersion);
-        if (check.LatestVersion is not { } latest)
+        var check = await updater.CheckAsync(InstalledVersion, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (automatic && check.Update is null)
         {
-            _app.ShowNotification($"No published release is available to check. Installed version {installedVersion}.");
             return;
         }
-        if (latest <= installedVersion)
+        if (check.LatestVersion is not { } latest)
         {
-            _app.ShowNotification($"Your app is up to date. Installed version {installedVersion}.");
+            ReportUpdate("No published release is available to check.");
+            return;
+        }
+        if (latest <= InstalledVersion)
+        {
+            ReportUpdate($"Dayward Gallery {InstalledVersion} is up to date.");
             return;
         }
         if (check.Update is not { } update)
         {
-            _app.ShowNotification($"Version {latest} is available, but its installer is missing.", warning: true);
+            ReportUpdate($"Version {latest} is available, but its installer is missing.", warning: true);
             return;
         }
 
-        if (!ConfirmDownload(update.Version))
+        if (automatic ? WindowsInstallation.FailedPreviously(update) : !ConfirmDownload(update.Version))
         {
             return;
         }
 
         SetMaintenanceStage(MaintenanceStage.Downloading);
-        await updater.DownloadAsync(update, WindowsInstallation.PendingExecutable);
+        await updater.DownloadAsync(update, WindowsInstallation.PendingExecutable, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         _pendingUpdate = update;
         RaisePropertyChanged(nameof(UpdateMenuText));
-        _app.ShowNotification($"Update {update.Version} is ready. Choose Restart to update from Manage app.");
+        ReportUpdate(ReadyMessage(update));
+    }
+
+    private string ReadyMessage(ReleaseUpdate update) => _automaticUpdates
+        ? $"Update {update.Version} will install the next time Dayward Gallery starts."
+        : $"Update {update.Version} is ready. Choose Restart to update before you exit.";
+
+    private void ReportUpdate(string message, bool warning = false)
+    {
+        _updateResult = message;
+        if (DialogOwner is not WallpaperSetupWindow { IsActive: true })
+        {
+            _app.ShowNotification(message, warning);
+        }
     }
 
     private Window? DialogOwner => _app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
@@ -208,7 +340,7 @@ internal sealed class AppMenuCommands : BaseViewModel
     {
         var setup = _app.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault();
         var remove = new Forms.TaskDialogButton("&Uninstall");
-        var edit = new Forms.TaskDialogButton("&Return to Wallpaper setup");
+        var edit = new Forms.TaskDialogButton("&Return to Settings");
         var cancel = Forms.TaskDialogButton.Cancel;
         var page = new Forms.TaskDialogPage
         {
@@ -219,9 +351,9 @@ internal sealed class AppMenuCommands : BaseViewModel
             DefaultButton = cancel
         };
         page.Buttons.Add(remove);
-        if (setup is not null)
+        if (setup?.DataContext is WallpaperSetupViewModel { HasChanges: true })
         {
-            page.Text += "\n\nWallpaper setup is open. Return to it to save any edits.";
+            page.Text += "\n\nYou have unsaved changes in Settings. Uninstalling will discard them.";
             page.Buttons.Add(edit);
         }
         page.Buttons.Add(cancel);

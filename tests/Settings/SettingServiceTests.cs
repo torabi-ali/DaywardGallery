@@ -43,6 +43,7 @@ public class SettingServiceTests
         var settings = service.LoadData();
 
         Assert.AreEqual(registered, settings.RunOnStartup);
+        Assert.IsTrue(settings.AutomaticUpdates);
         Assert.AreEqual(4, settings.InitialLoadingImageCount);
     }
 
@@ -87,6 +88,7 @@ public class SettingServiceTests
         var overrides = new ApplicationSettings
         {
             RunOnStartup = false,
+            AutomaticUpdates = false,
             InitialLoadingImageCount = 4,
             BasePath = _workspace.GetPath("SavedWallpapers")
         };
@@ -95,6 +97,16 @@ public class SettingServiceTests
 
         var reloaded = new SettingService(SettingsPath).LoadData();
         Assert.AreEqual(overrides, reloaded);
+    }
+
+    [TestMethod]
+    public void InvalidAutomaticUpdateChoiceReportsTheSettingName()
+    {
+        File.WriteAllText(SettingsPath, """{ "ApplicationSettings": { "AutomaticUpdates": "sometimes" } }""");
+
+        var error = Assert.ThrowsExactly<JsonException>(() => new SettingService(SettingsPath).LoadData());
+
+        StringAssert.Contains(error.Message, "AutomaticUpdates");
     }
 
     [TestMethod]

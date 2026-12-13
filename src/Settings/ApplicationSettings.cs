@@ -6,6 +6,8 @@ public record ApplicationSettings
 
     public bool RunOnStartup { get; set; }
 
+    public bool AutomaticUpdates { get; set; } = true;
+
     public int InitialLoadingImageCount { get; set; }
 
     public string BasePath { get; set; } = string.Empty;

@@ -21,6 +21,7 @@ public class WallpaperSetupViewModel : BaseViewModel
     private readonly Action<string> _copyPath;
     private readonly Action<string> _openSettings;
     private readonly Action? _folderChanged;
+    private readonly Action<bool>? _updatesChanged;
     private string _wallpaperFolder;
     private bool _startupNeedsRetry;
 
@@ -43,6 +44,8 @@ public class WallpaperSetupViewModel : BaseViewModel
 
     public bool RunOnStartup { get; set; }
 
+    public bool AutomaticUpdates { get; set; }
+
     public string? FolderError { get; private set; }
 
     public string? Status { get; private set; }
@@ -57,12 +60,13 @@ public class WallpaperSetupViewModel : BaseViewModel
             App.ServiceProvider.GetRequiredService<ApplicationSettings>(),
             App.ServiceProvider.GetRequiredService<ILogger<WallpaperSetupViewModel>>(),
             settings => settings.ApplyStartup(), Clipboard.SetText, OpenWindowsSettings,
-            () => _ = App.ServiceProvider.GetRequiredService<MainViewModel>().RefreshAsync())
+            () => _ = App.ServiceProvider.GetRequiredService<MainViewModel>().RefreshAsync(),
+            enabled => ((App)Application.Current).SetAutomaticUpdates(enabled))
     { }
 
     internal WallpaperSetupViewModel(ISettingService settingService, ApplicationSettings savedSettings,
         ILogger<WallpaperSetupViewModel> logger, Action<ApplicationSettings> applyStartup, Action<string> copyPath,
-        Action<string> openSettings, Action? folderChanged = null)
+        Action<string> openSettings, Action? folderChanged = null, Action<bool>? updatesChanged = null)
     {
         _settingService = settingService;
         _savedSettings = savedSettings;
@@ -71,8 +75,10 @@ public class WallpaperSetupViewModel : BaseViewModel
         _copyPath = copyPath;
         _openSettings = openSettings;
         _folderChanged = folderChanged;
+        _updatesChanged = updatesChanged;
         _wallpaperFolder = savedSettings.BasePath;
         RunOnStartup = savedSettings.RunOnStartup;
+        AutomaticUpdates = savedSettings.AutomaticUpdates;
 
         CopyPathCommand = new RelayCommand(_ => CopyPath(), HasFolder);
         OpenBackgroundSettingsCommand = new RelayCommand(_ => OpenBackgroundSettings(), HasFolder);
@@ -85,8 +91,8 @@ public class WallpaperSetupViewModel : BaseViewModel
     private string FolderSetting =>
         WallpaperFolder == _savedSettings.BasePath ? WallpaperFolder : WallpaperFolder.Trim();
 
-    private bool HasChanges => FolderSetting != _savedSettings.BasePath
-        || RunOnStartup != _savedSettings.RunOnStartup;
+    internal bool HasChanges => FolderSetting != _savedSettings.BasePath
+        || RunOnStartup != _savedSettings.RunOnStartup || AutomaticUpdates != _savedSettings.AutomaticUpdates;
 
     internal void ReportFolderPickerFailure(Exception ex)
     {
@@ -108,7 +114,10 @@ public class WallpaperSetupViewModel : BaseViewModel
 
     private void Save()
     {
-        if (GetFolderPath(create: true) is { } folderPath && TrySave(folderPath))
+        // A disconnected photo drive must not prevent changes to app preferences.
+        var folderPath = FolderSetting == _savedSettings.BasePath && Path.IsPathFullyQualified(FolderSetting)
+            ? _savedSettings.BasePath : GetFolderPath(create: true);
+        if (folderPath is not null && TrySave(folderPath))
         {
             CloseWindow();
         }
@@ -205,7 +214,8 @@ public class WallpaperSetupViewModel : BaseViewModel
             var settings = _savedSettings with
             {
                 BasePath = folderSetting,
-                RunOnStartup = RunOnStartup
+                RunOnStartup = RunOnStartup,
+                AutomaticUpdates = AutomaticUpdates
             };
             try
             {
@@ -216,13 +226,18 @@ public class WallpaperSetupViewModel : BaseViewModel
             {
                 _logger.LogWarning(ex, "Could not save appsettings.json. {FailureReason}",
                     ex.GetBaseException().Message);
-                ShowFeedback($"Could not save wallpaper setup. {ex.GetBaseException().Message}");
+                ShowFeedback($"Could not save settings. {ex.GetBaseException().Message}");
                 return false;
             }
 
             var folderChanged = _savedSettings.BasePath != folderPath;
             _savedSettings.BasePath = folderPath;
             _savedSettings.RunOnStartup = settings.RunOnStartup;
+            if (_savedSettings.AutomaticUpdates != settings.AutomaticUpdates)
+            {
+                _savedSettings.AutomaticUpdates = settings.AutomaticUpdates;
+                _updatesChanged?.Invoke(settings.AutomaticUpdates);
+            }
             WallpaperFolder = folderPath;
             if (folderChanged)
             {

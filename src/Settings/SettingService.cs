@@ -33,13 +33,21 @@ public class SettingService(string userSettingsPath, bool isDevelopment = false,
             return developmentDefaults?[name] ?? defaults?[name];
         }
 
-        var startupValue = ReadSetting(nameof(ApplicationSettings.RunOnStartup));
-        var runOnStartup = false;
-        if (startupValue is not null && (startupValue is not JsonValue
-            || !bool.TryParse(startupValue.ToString(), out runOnStartup)))
+        bool ReadBoolean(string name)
         {
-            throw new JsonException("RunOnStartup must be true or false.");
+            var value = ReadSetting(name);
+            if (value is null)
+            {
+                return false;
+            }
+            if (value is JsonValue && bool.TryParse(value.ToString(), out var enabled))
+            {
+                return enabled;
+            }
+            throw new JsonException($"{name} must be true or false.");
         }
+
+        var runOnStartup = ReadBoolean(nameof(ApplicationSettings.RunOnStartup));
         var hasStartupOverride = overrides?.ContainsKey(nameof(ApplicationSettings.RunOnStartup)) == true;
         if (!isDevelopment && !hasStartupOverride && hasStartupRegistration is not null)
         {
@@ -50,6 +58,7 @@ public class SettingService(string userSettingsPath, bool isDevelopment = false,
         {
             BasePath = (ReadSetting(nameof(ApplicationSettings.BasePath)) as JsonValue)?.ToString() ?? string.Empty,
             RunOnStartup = runOnStartup,
+            AutomaticUpdates = ReadBoolean(nameof(ApplicationSettings.AutomaticUpdates)),
             InitialLoadingImageCount = int.TryParse(ReadSetting(nameof(ApplicationSettings.InitialLoadingImageCount))
                 ?.ToString(), CultureInfo.InvariantCulture, out var count)
                 ? count : ApplicationSettings.DefaultInitialLoadingImageCount
@@ -115,6 +124,7 @@ public class SettingService(string userSettingsPath, bool isDevelopment = false,
         section[nameof(ApplicationSettings.RunOnStartup)] = runOnStartup;
         if (applicationSettings is not null)
         {
+            section[nameof(ApplicationSettings.AutomaticUpdates)] = applicationSettings.AutomaticUpdates;
             section[nameof(ApplicationSettings.InitialLoadingImageCount)] = applicationSettings.InitialLoadingImageCount;
             section[nameof(ApplicationSettings.BasePath)] = applicationSettings.BasePath;
         }

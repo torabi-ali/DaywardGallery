@@ -11,6 +11,7 @@ namespace DaywardGallery.Infrastructure.Windows;
 internal sealed class GalleryActivation(string pipeName)
 {
     private const byte ShowGallery = 1;
+    private const byte RequestUninstall = 2;
     private const PipeOptions Options = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
 
     public static GalleryActivation ForCurrentProcess()
@@ -22,7 +23,7 @@ internal sealed class GalleryActivation(string pipeName)
         return new($"DaywardGallery-{identity.User!.Value}-{process.SessionId}-{profile}");
     }
 
-    public bool TryRequest(int timeoutMilliseconds)
+    public bool TryRequest(int timeoutMilliseconds, bool uninstall = false)
     {
         using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, Options);
         try
@@ -32,7 +33,7 @@ internal sealed class GalleryActivation(string pipeName)
             {
                 AllowSetForegroundWindow(processId);
             }
-            client.WriteByte(ShowGallery);
+            client.WriteByte(uninstall ? RequestUninstall : ShowGallery);
             client.Flush();
             return true;
         }
@@ -42,7 +43,8 @@ internal sealed class GalleryActivation(string pipeName)
         }
     }
 
-    public async Task ListenAsync(Action showGallery, ILogger logger, CancellationToken stopping)
+    public async Task ListenAsync(Action showGallery, ILogger logger, CancellationToken stopping,
+        Action? confirmUninstall = null)
     {
         try
         {
@@ -57,9 +59,16 @@ internal sealed class GalleryActivation(string pipeName)
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stopping);
                     timeout.CancelAfter(TimeSpan.FromSeconds(2));
                     if (await server.ReadAsync(request, timeout.Token).ConfigureAwait(false) == 1
-                        && request[0] == ShowGallery && !stopping.IsCancellationRequested)
+                        && !stopping.IsCancellationRequested)
                     {
-                        showGallery();
+                        if (request[0] == ShowGallery)
+                        {
+                            showGallery();
+                        }
+                        else if (request[0] == RequestUninstall)
+                        {
+                            confirmUninstall?.Invoke();
+                        }
                     }
                 }
                 catch (IOException)

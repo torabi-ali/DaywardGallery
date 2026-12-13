@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace DaywardGallery.Infrastructure.Windows;
@@ -11,17 +12,17 @@ internal sealed class ReleaseUpdates(HttpClient client)
     private const string Repository = "torabi-ali/DaywardGallery";
     private const string AssetName = "DaywardGallery.exe";
 
-    public async Task<ReleaseCheck> CheckAsync(Version currentVersion)
+    public async Task<ReleaseCheck> CheckAsync(Version currentVersion, CancellationToken cancellationToken = default)
     {
-        using var response = await client.GetAsync($"https://api.github.com/repos/{Repository}/releases/latest")
-            .ConfigureAwait(false);
+        var url = $"https://api.github.com/repos/{Repository}/releases/latest";
+        using var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return new(null, null);
         }
 
         response.EnsureSuccessStatusCode();
-        var release = await response.Content.ReadFromJsonAsync<Release>().ConfigureAwait(false)
+        var release = await response.Content.ReadFromJsonAsync<Release>(cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException("GitHub did not return release information.");
         var tag = release.Tag ?? "";
         var versionText = tag.StartsWith('v') ? tag[1..] : tag;
@@ -48,23 +49,26 @@ internal sealed class ReleaseUpdates(HttpClient client)
             throw new InvalidDataException("GitHub did not provide a valid SHA-256 checksum for the update.");
         }
 
-        var url = new Uri($"https://github.com/{Repository}/releases/download/{Uri.EscapeDataString(tag)}/{asset.Name}");
-        var update = new ReleaseUpdate(version, url, asset.Size,
+        var assetUrl = new Uri($"https://github.com/{Repository}/releases/download/{Uri.EscapeDataString(tag)}/{asset.Name}");
+        var update = new ReleaseUpdate(version, assetUrl, asset.Size,
             Convert.FromHexString(asset.Digest[digestPrefix.Length..]));
         return new(version, update);
     }
 
-    public async Task DownloadAsync(ReleaseUpdate update, string destination)
+    public async Task DownloadAsync(ReleaseUpdate update, string destination,
+        CancellationToken cancellationToken = default)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(10));
         using var response = await client.GetAsync(update.Url, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
             .ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
+        var temporary = destination + ".download";
         try
         {
             using (var source = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false))
-            using (var file = new FileStream(destination, FileMode.Create, FileAccess.ReadWrite, FileShare.None,
+            using (var file = new FileStream(temporary, FileMode.Create, FileAccess.ReadWrite, FileShare.None,
                 bufferSize: 64 * 1024, useAsync: true))
             {
                 var buffer = new byte[64 * 1024];
@@ -81,15 +85,37 @@ internal sealed class ReleaseUpdates(HttpClient client)
 
                 file.Position = 0;
                 await VerifyContentsAsync(file, update, timeout.Token).ConfigureAwait(false);
+                file.Flush(flushToDisk: true);
             }
 
-            VerifyVersion(destination, update.Version);
+            VerifyVersion(temporary, update.Version);
+            // The manifest is the commit point. An incomplete pair is never applied.
+            using (var manifest = File.Create(destination + ".json.tmp"))
+            {
+                JsonSerializer.Serialize(manifest, update);
+                manifest.Flush(flushToDisk: true);
+            }
+            timeout.Token.ThrowIfCancellationRequested();
+            File.Move(temporary, destination, overwrite: true);
+            File.Move(destination + ".json.tmp", destination + ".json", overwrite: true);
         }
-        catch
+        finally
         {
-            File.Delete(destination);
-            throw;
+            File.Delete(temporary);
+            File.Delete(destination + ".json.tmp");
         }
+    }
+
+    internal static ReleaseUpdate ReadStagedUpdate(string path, Version currentVersion)
+    {
+        using var manifest = File.OpenRead(path + ".json");
+        var update = JsonSerializer.Deserialize<ReleaseUpdate>(manifest);
+        if (update?.Version is null || update.Version <= currentVersion || update.Size <= 0
+            || update.Digest is not { Length: 32 })
+        {
+            throw new InvalidDataException("The saved update information is invalid or out of date.");
+        }
+        return update;
     }
 
     public static async Task VerifyStagedUpdateAsync(string path, ReleaseUpdate update)

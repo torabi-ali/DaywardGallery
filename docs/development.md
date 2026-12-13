@@ -59,9 +59,29 @@ shortcut changes, the desktop wallpaper, and the installed update process.
 The build task uses `dotnet` from VS Code's environment. Run `dotnet --version` in its terminal
 to check which SDK it uses.
 
+## Color palette
+
+These sRGB colors come from the 256 × 256 image in [logo.ico](../src/logo.ico).
+
+| Color | Hex | Use |
+| --- | --- | --- |
+| Sky blue | `#005CF8` | Sky and left edge of the action button |
+| Ridge teal | `#03788A` | Distant hill and right edge of the action button |
+| Deep blue | `#00119F` | Foreground hill |
+| Turquoise | `#0DE4DF` | Photo behind the landscape |
+| Sunrise orange | `#FA8144` | Top of the sun |
+| Sunlight gold | `#FBCF31` | Center of the sun |
+
+**Set as wallpaper** and **Open Windows Background settings** share the
+`DaywardActionBrush` gradient in [App.xaml](../src/App.xaml). White text has at least 5:1
+contrast across the gradient. Keep the area around photos neutral.
+
+Load Fluent directly in each window so Windows can refresh the theme colors.
+Use Fluent colors for hover, pressed and disabled states and for contrast themes.
+
 ## Application settings
 
-The build embeds `src/appsettings.json` and `src/appsettings.Development.json`. Wallpaper setup
+The build embeds `src/appsettings.json` and `src/appsettings.Development.json`. The Settings window
 saves the `ApplicationSettings` section in the app data folder's `appsettings.json` and preserves
 other keys. These overrides take precedence over the embedded defaults. Restart after editing
 the file by hand. If startup reports a settings error, select **Open settings folder**. Repair
@@ -69,9 +89,12 @@ the file or move it to use the defaults, then select **Retry**.
 
 - `BasePath` accepts a full folder path and expands Windows environment variables.
 - `RunOnStartup` controls the installed app's **Start when I sign in** option. It is on by default
-  for new installs. Users can clear it during installation or later in **Wallpaper setup…**.
+  for new installs. Users can clear it during installation or later in **Settings…**.
   Upgrades keep the saved choice or use the existing Windows startup entry when the settings file
   has no choice saved.
+- `AutomaticUpdates` defaults to true, including for settings files from earlier releases.
+  Clearing **Automatically update Dayward Gallery** in Settings cancels a background
+  download on save. Manual checks and **Restart to update** remain available.
 - `InitialLoadingImageCount` defaults to 10 for missing, invalid, or non-positive values. The first
   page is capped at 100. **Load older wallpapers** adds up to 10 at a time.
 
@@ -111,10 +134,10 @@ or modification time loses its displayed details until the downloader verifies i
 
 ## Wallpaper setup
 
-Open the setup window with **Folder and slideshow…** in the gallery or **Wallpaper setup…** in the
-tray menu.
-Wallpaper setup saves edits when you select **Save** or **Open Windows Background settings**.
-An unavailable folder or a settings file error keeps the draft open and the active settings in use.
+Open **Settings…** in the gallery or the tray menu. The window saves edits when you select
+**Save** or **Open Windows Background settings**. You can save app preferences while the
+current photo folder is offline. An unavailable new folder or a settings file error keeps
+the draft open and the active settings in use.
 If Windows rejects the startup choice after the app saves the file, the dialog reports the partial
 save so you can retry. **Copy path** copies the expanded folder path without saving the draft.
 
@@ -154,25 +177,38 @@ self-contained executable for 64-bit Windows. The same executable installs the a
 
 ### Installation and update handoff
 
-The running app checks GitHub and verifies the download size, SHA-256 digest, and file version.
-It saves the verified release as `DaywardGallery.pending`. When the user selects **Restart to update**,
-the app starts a temporary copy of itself named `DaywardGallery-update.exe` and exits. The copy
-waits for the app process to exit and takes the installation lock before it replaces the executable,
-updates registration, and restarts the app. A normal launch clears a staged download that the user
-left unapplied. First install and manual upgrades use the same placement and registration code.
+With automatic updates enabled, the installed app checks GitHub at startup and every 12 hours.
+The app retries a failed check or download after about an hour. Exit and uninstall can cancel
+a download. The app verifies the size, SHA-256 digest, and file version before it saves
+`DaywardGallery.pending` and its JSON
+manifest. The app discards incomplete or invalid downloads on startup.
+
+The next launch and **Restart to update** both verify the staged release. The app waits for
+`DaywardGallery-update.exe` to confirm that it started before it exits. The helper waits for
+the app to exit, takes the installation lock, and checks the file against the manifest and
+the digest supplied by the parent. A sign-in update starts the new version in the tray.
 
 An ordinary launch that finds a running app asks that instance to show the gallery. The request
 uses a same-user named pipe scoped to the Windows session and app data folder. A second sign-in
 launch keeps the gallery quiet.
 
-The replacement keeps a backup of the previous executable until restart. If registration or
-process launch fails after replacement, the installer restores the backup. If the update reports
-an error after the app has closed, open Dayward Gallery from Start and check for updates again.
-On a successful update, the restarted app waits for the helper to exit and removes the helper
-and backup. Keep support for `--finish-update <process-id>` in later releases so they can perform
-this cleanup. For uninstall, the installed app waits for its maintenance helper to signal that
-it has started. The helper waits for the parent process to exit before it takes the installation
-lock. Windows uses `cmd.exe` to remove the helper after it exits.
+Installation and upgrades place the new executable with a same-directory rename. A second
+lock excludes competing launches while the child takes the application lock. The installer
+keeps a backup until the child loads settings, migrates SQLite, and creates the gallery and
+tray icon. Keep support for `--confirm-install <token>` and the older `--finish-update <process-id>`
+in future versions. A registration failure, a launch failure, or an exit before confirmation
+triggers rollback. The updater reopens the previous version and skips the failed digest on
+automatic checks. The user can retry it manually.
+
+Windows Settings can ask the running app to show the uninstall dialog. After confirmation,
+the maintenance helper waits for the parent to exit. It removes the startup entry, shortcut,
+and Installed apps entry before deleting the executable. If removal fails, it restores
+registration. Windows uses `cmd.exe` to remove the helper after it exits.
+
+These operations span files, the registry, and SQLite. A repair marker tells the next launch
+to restore registration for the executable on disk after an interruption. If Start is missing,
+run the installer again. Rollback covers the executable and registration. Keep database and
+settings changes compatible with the previous release.
 
 ### Local publish
 

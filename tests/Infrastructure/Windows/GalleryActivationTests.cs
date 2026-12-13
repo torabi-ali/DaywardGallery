@@ -14,7 +14,9 @@ public class GalleryActivationTests
         var secondLaunch = new GalleryActivation(pipeName);
         using var stop = new CancellationTokenSource();
         using var requests = new SemaphoreSlim(0);
-        var listener = runningGallery.ListenAsync(() => requests.Release(), NullLogger.Instance, stop.Token);
+        using var uninstalls = new SemaphoreSlim(0);
+        var listener = runningGallery.ListenAsync(() => requests.Release(), NullLogger.Instance, stop.Token,
+            () => uninstalls.Release());
 
         try
         {
@@ -23,6 +25,9 @@ public class GalleryActivationTests
                 Assert.IsTrue(secondLaunch.TryRequest(2000));
                 Assert.IsTrue(await requests.WaitAsync(TimeSpan.FromSeconds(5)));
             }
+            Assert.IsTrue(secondLaunch.TryRequest(2000, uninstall: true));
+            Assert.IsTrue(await uninstalls.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.AreEqual(0, requests.CurrentCount);
         }
         finally
         {

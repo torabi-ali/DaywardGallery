@@ -127,6 +127,49 @@ public class ReleaseUpdatesTests
         await new ReleaseUpdates(client).DownloadAsync(update, destination);
 
         CollectionAssert.AreEqual(bytes, File.ReadAllBytes(destination));
+        var saved = ReleaseUpdates.ReadStagedUpdate(destination, new Version(0, 0, 0));
+        await ReleaseUpdates.VerifyStagedUpdateAsync(destination, saved);
+        Assert.AreEqual(update.Version, saved.Version);
+        Assert.ThrowsExactly<InvalidDataException>(() => ReleaseUpdates.ReadStagedUpdate(destination, saved.Version));
+        Assert.IsFalse(File.Exists(destination + ".download"));
+        Assert.IsFalse(File.Exists(destination + ".json.tmp"));
+    }
+
+    [TestMethod]
+    public async Task InterruptedRetryKeepsAnExistingVerifiedDownload()
+    {
+        var executable = typeof(ApplicationSettings).Assembly.Location;
+        var bytes = File.ReadAllBytes(executable);
+        var update = new ReleaseUpdate(WindowsInstallation.ReadVersion(executable), AssetUri, bytes.Length,
+            SHA256.HashData(bytes));
+        var destination = _workspace.GetPath("DaywardGallery.pending");
+        using var client = CreateClient(_ => new HttpResponseMessage { Content = new ByteArrayContent(bytes) });
+        var updater = new ReleaseUpdates(client);
+        await updater.DownloadAsync(update, destination);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+            updater.DownloadAsync(update with { Digest = new byte[32] }, destination));
+
+        var saved = ReleaseUpdates.ReadStagedUpdate(destination, new Version(0, 0, 0));
+        await ReleaseUpdates.VerifyStagedUpdateAsync(destination, saved);
+        CollectionAssert.AreEqual(update.Digest, saved.Digest);
+    }
+
+    [TestMethod]
+    public async Task CancelledDownloadLeavesNoCommittedUpdate()
+    {
+        var destination = _workspace.GetPath("DaywardGallery.pending");
+        var update = new ReleaseUpdate(new Version(3, 0, 0), AssetUri, 3, SHA256.HashData([1, 2, 3]));
+        using var cancellation = new CancellationTokenSource();
+        using var client = CreateClient(_ =>
+        {
+            cancellation.Cancel();
+            return new HttpResponseMessage { Content = new ByteArrayContent([1, 2, 3]) };
+        });
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            new ReleaseUpdates(client).DownloadAsync(update, destination, cancellation.Token));
+        Assert.IsFalse(File.Exists(destination));
+        Assert.IsFalse(File.Exists(destination + ".json"));
+        Assert.IsFalse(File.Exists(destination + ".download"));
     }
 
     [TestMethod]
@@ -187,6 +230,8 @@ public class ReleaseUpdatesTests
 
         await Assert.ThrowsExactlyAsync<IOException>(() => updater.DownloadAsync(update, destination));
         Assert.IsFalse(File.Exists(destination));
+        Assert.IsFalse(File.Exists(destination + ".json"));
+        Assert.IsFalse(File.Exists(destination + ".download"));
 
         await updater.DownloadAsync(update, destination);
 
