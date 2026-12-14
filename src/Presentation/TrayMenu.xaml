@@ -1,0 +1,49 @@
+<ContextMenu x:Class="DaywardGallery.Presentation.TrayMenu"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:ClassModifier="internal" Placement="MousePoint" UseLayoutRounding="True"
+             Style="{DynamicResource {x:Type ContextMenu}}"
+             FontFamily="{DynamicResource DaywardFont}" FontSize="14">
+    <ContextMenu.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Light.xaml" />
+                <ResourceDictionary Source="WindowStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="InstalledVisibility" />
+        </ResourceDictionary>
+    </ContextMenu.Resources>
+    <MenuItem Header="{Binding GalleryMenuText}" Command="{Binding ToggleGallery}">
+        <MenuItem.Icon>
+            <TextBlock Style="{StaticResource ActionIcon}" Text="&#xEB9F;" />
+        </MenuItem.Icon>
+    </MenuItem>
+    <MenuItem Header="_Refresh wallpapers" Command="{Binding Refresh}">
+        <MenuItem.Icon>
+            <TextBlock Style="{StaticResource ActionIcon}" Text="&#xE72C;" />
+        </MenuItem.Icon>
+    </MenuItem>
+    <MenuItem Header="_Settings…" Command="{Binding WallpaperSetup}">
+        <MenuItem.Icon>
+            <TextBlock Style="{StaticResource ActionIcon}" Text="&#xE713;" />
+        </MenuItem.Icon>
+    </MenuItem>
+    <MenuItem Header="_More">
+        <MenuItem.Icon>
+            <TextBlock Style="{StaticResource ActionIcon}" Text="&#xE712;" />
+        </MenuItem.Icon>
+        <MenuItem Header="Open wallpapers _folder" Command="{Binding OpenFolder}" />
+        <MenuItem Header="_About Dayward Gallery…" Command="{Binding About}" />
+        <Separator Visibility="{Binding IsInstalled, Converter={StaticResource InstalledVisibility}}" />
+        <MenuItem Header="{Binding UpdateMenuText}" Command="{Binding Update}"
+                  Visibility="{Binding IsInstalled, Converter={StaticResource InstalledVisibility}}" />
+        <MenuItem Header="_Uninstall Dayward Gallery…" Command="{Binding Uninstall}"
+                  Visibility="{Binding IsInstalled, Converter={StaticResource InstalledVisibility}}" />
+    </MenuItem>
+    <Separator />
+    <MenuItem Header="E_xit" Command="{Binding Exit}">
+        <MenuItem.Icon>
+            <TextBlock Style="{StaticResource ActionIcon}" Text="&#xE8BB;" />
+        </MenuItem.Icon>
+    </MenuItem>
+</ContextMenu>

@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace DaywardGallery.Infrastructure.Windows;
@@ -116,6 +115,17 @@ internal sealed class ReleaseUpdates(HttpClient client)
             throw new InvalidDataException("The saved update information is invalid or out of date.");
         }
         return update;
+    }
+
+    internal static async Task VerifyForRestartAsync(string path, Version currentVersion, ReleaseUpdate expected)
+    {
+        var saved = ReadStagedUpdate(path, currentVersion);
+        if (saved.Version != expected.Version || saved.Size != expected.Size
+            || !CryptographicOperations.FixedTimeEquals(saved.Digest, expected.Digest))
+        {
+            throw new InvalidDataException("The saved update no longer matches the GitHub release.");
+        }
+        await VerifyStagedUpdateAsync(path, expected).ConfigureAwait(false);
     }
 
     public static async Task VerifyStagedUpdateAsync(string path, ReleaseUpdate update)

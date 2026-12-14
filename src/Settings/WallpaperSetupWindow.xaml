@@ -1,9 +1,6 @@
 <Window x:Class="DaywardGallery.Settings.WallpaperSetupWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:presentation="clr-namespace:DaywardGallery.Presentation"
-        DataContext="{Binding Source={StaticResource Locator}, Path=WallpaperSetupViewModel}"
-        presentation:CloseAction.CloseCommand="{Binding CloseWindowFlag}"
         FocusManager.FocusedElement="{Binding ElementName=FolderPath}"
         Title="Dayward Gallery settings"
         FontFamily="{DynamicResource DaywardFont}" FontSize="14" UseLayoutRounding="True" MinHeight="300"
@@ -97,7 +94,7 @@
                             <AccessText TextWrapping="Wrap">Automatically _update Dayward Gallery</AccessText>
                         </CheckBox>
                         <TextBlock x:Name="UpdateHelp"
-                                   Text="Updates download in the background and install the next time the app starts."
+                                   Text="Updates install and restart the app automatically. Manual checks also install available updates."
                                    Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="28,2,0,0" />
                         <StackPanel x:Name="UpdateControls" DataContext="{x:Null}" Margin="0,10,0,0">
                             <WrapPanel>

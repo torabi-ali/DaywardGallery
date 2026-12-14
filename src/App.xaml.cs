@@ -1,8 +1,5 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
-using System.Windows;
-using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Threading;
 using DaywardGallery.Infrastructure.Windows;
@@ -16,6 +13,8 @@ namespace DaywardGallery;
 public partial class App : Application
 {
     private readonly IServiceProvider _services;
+    private readonly ILogger<App> _logger;
+    private readonly ApplicationSettings _settings;
     private readonly WindowLayout _layout;
     private TrayIcon? _trayIcon;
     private AppMenuCommands? _commands;
@@ -25,14 +24,13 @@ public partial class App : Application
     private bool _showedTrayHint;
     private bool _isShuttingDown;
 
-    public static IServiceProvider ServiceProvider => (Current as App)?._services
-        ?? throw new InvalidOperationException("Application services are unavailable before startup.");
-
     internal App(IServiceProvider services)
     {
         _services = services;
+        _logger = services.GetRequiredService<ILogger<App>>();
+        _settings = services.GetRequiredService<ApplicationSettings>();
         _layout = new WindowLayout(Path.Combine(WindowsInstallation.DataDirectory, "window-layout.json"),
-            services.GetRequiredService<ILogger<App>>());
+            _logger);
     }
 
     protected override void OnStartup(StartupEventArgs e)
@@ -43,7 +41,13 @@ public partial class App : Application
         base.OnStartup(e);
         SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
 
-        var window = _services.GetRequiredService<MainWindow>();
+        var viewModel = new MainViewModel(_settings, _services.GetRequiredService<WallpaperLibrary>(),
+            _services.GetRequiredService<ILogger<MainViewModel>>(), action => Dispatcher.Invoke(action),
+            path => NativeMethods.SetWallpaper(path),
+            bingDownloader: _services.GetRequiredService<BingDownloaderService>());
+        _mainViewModel = viewModel;
+        viewModel.ChooseFolderRequested += () => ShowWallpaperSetup(focusFolder: true);
+        var window = new MainWindow(viewModel);
         MainWindow = window;
         window.Closing += (_, args) =>
         {
@@ -53,9 +57,9 @@ public partial class App : Application
                 HideGallery();
             }
         };
-        var viewModel = _services.GetRequiredService<MainViewModel>();
-        _mainViewModel = viewModel;
-        var commands = new AppMenuCommands(this, window, viewModel);
+        var installation = _services.GetRequiredService<WindowsInstallation>();
+        var commands = new AppMenuCommands(this, window, viewModel, installation,
+            _services.GetRequiredService<ILogger<AppMenuCommands>>(), _services.GetRequiredService<ReleaseUpdates>);
         _commands = commands;
         window.WallpaperSetupButton.Command = commands.WallpaperSetup;
         window.RefreshButton.Command = commands.Refresh;
@@ -65,7 +69,7 @@ public partial class App : Application
         _activationStop = new CancellationTokenSource();
         _ = GalleryActivation.ForCurrentProcess().ListenAsync(
             () => Dispatcher.BeginInvoke(() => ShowWindow(window)),
-            _services.GetRequiredService<ILogger<App>>(), _activationStop.Token,
+            _logger, _activationStop.Token,
             () => Dispatcher.BeginInvoke(() => commands.Uninstall.Execute(null)));
         viewModel.AnnounceFeedback += feedback =>
         {
@@ -88,15 +92,19 @@ public partial class App : Application
         {
             ShowWindow(window);
         }
-        var installation = _services.GetRequiredService<WindowsInstallation>();
+        var updated = installation.IsStartingUpdate;
         installation.ConfirmStartup();
+        if (updated)
+        {
+            ShowNotification($"Dayward Gallery updated to {WindowsInstallation.CurrentVersion}.");
+        }
         if (installation.UpdateFailure is { } failure)
         {
-            _services.GetRequiredService<ILogger<App>>().LogWarning(failure, "Could not apply the staged update.");
+            _logger.LogWarning(failure, "Could not apply the staged update.");
             ShowNotification($"Update failed. Version {WindowsInstallation.CurrentVersion} is running. "
-                + "Try again from Manage app.", warning: true);
+                + "Try again from More in the tray menu.", warning: true);
         }
-        SetAutomaticUpdates(_services.GetRequiredService<ApplicationSettings>().AutomaticUpdates);
+        SetAutomaticUpdates(_settings.AutomaticUpdates);
     }
 
     internal void SetAutomaticUpdates(bool enabled) => _commands?.SetAutomaticUpdates(enabled);
@@ -170,20 +178,28 @@ public partial class App : Application
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _services.GetRequiredService<ILogger<App>>().LogWarning(ex, "Could not save the tray hint state.");
+            _logger.LogWarning(ex, "Could not save the tray hint state.");
         }
         const string trayHint = "Open the gallery from the Dayward Gallery icon in the system tray or hidden icons.";
         _trayIcon?.ShowNotification(WindowsInstallation.IsInstalled
             ? $"{trayHint} You can also open it from Start." : trayHint, warning: false);
     }
 
-    internal static void ShowWallpaperSetup(bool focusFolder = false)
+    internal void ShowWallpaperSetup(bool focusFolder = false)
     {
-        var window = Current.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault();
+        if (_wallpaperRefreshTimer is not { IsEnabled: true })
+        {
+            return;
+        }
+        var window = Windows.OfType<WallpaperSetupWindow>().FirstOrDefault();
         if (window is null)
         {
-            window = ServiceProvider.GetRequiredService<WallpaperSetupWindow>();
-            window.UpdateControls.DataContext = ((App)Current)._commands;
+            var viewModel = new WallpaperSetupViewModel(_services.GetRequiredService<ISettingService>(), _settings,
+                _services.GetRequiredService<ILogger<WallpaperSetupViewModel>>(),
+                ApplicationSettingsExtensions.ApplyStartup, Clipboard.SetText, OpenWindowsSettings,
+                () => _ = _mainViewModel?.RefreshAsync(), SetAutomaticUpdates);
+            window = new WallpaperSetupWindow(viewModel);
+            window.UpdateControls.DataContext = _commands;
         }
         ShowWindow(window);
         if (focusFolder)
@@ -192,14 +208,19 @@ public partial class App : Application
         }
     }
 
-    internal static void ShowWindow(Window window)
+    private static void OpenWindowsSettings(string uri)
+    {
+        using var settings = Process.Start(new ProcessStartInfo { FileName = uri, UseShellExecute = true });
+    }
+
+    internal void ShowWindow(Window window)
     {
         if (window.WindowState == WindowState.Minimized)
         {
             window.WindowState = WindowState.Normal;
         }
 
-        ((App)Current)._layout.Prepare(window);
+        _layout.Prepare(window);
         window.Show();
         window.Activate();
     }
@@ -232,7 +253,7 @@ public partial class App : Application
 
     internal void OpenWallpapersFolder()
     {
-        var path = _services.GetRequiredService<ApplicationSettings>().BasePath;
+        var path = _settings.BasePath;
         if (!Directory.Exists(path))
         {
             ShowNotification("The wallpapers folder is unavailable. Choose a folder in Settings.",
@@ -246,7 +267,7 @@ public partial class App : Application
         }
         catch (Win32Exception ex)
         {
-            _services.GetRequiredService<ILogger<App>>().LogWarning(ex,
+            _logger.LogWarning(ex,
                 "Could not open the wallpapers folder {WallpaperPath}. {FailureReason}", path, ex.Message);
             ShowNotification("Could not open the wallpapers folder. Try again from the tray menu.", warning: true);
         }

@@ -3,11 +3,16 @@
 Dayward Gallery is a WPF application for downloading Bing wallpapers, browsing local photos,
 and setting up a Windows wallpaper or slideshow. `src/DaywardGallery.csproj` targets `net10.0-windows`.
 
+The project demonstrates WPF and MVVM in a working app. Keep the code easy to follow and
+preserve existing features when simplifying it. Keep layout and window interactions in the
+views, expose state and commands through view models, and use services for data access.
+See the [Settings example](docs/development.md#follow-a-wpf-command).
+
 | Folder | Where to work |
 | --- | --- |
 | `src/Wallpapers/` | Main window, view model, Bing downloader, and local wallpaper index. |
 | `src/Settings/` | Settings window, view model, and application settings storage. |
-| `src/Presentation/` | Shared MVVM components and XAML view model lookup. |
+| `src/Presentation/` | Shared MVVM components and app menu commands. |
 | `src/Data/` | EF Core context and design-time factory, models, and migrations. |
 | `src/Infrastructure/Windows/` | Installation, updates, tray icon, registry, and native calls. |
 | `docs/` | Development guide, smoke checks, and release procedure. |
@@ -31,3 +36,25 @@ Prepare the version, release notes, verified commit, and local annotated tag. A 
 **publish** authorizes the tag push that starts the GitHub release workflow.
 
 See the [development guide](docs/development.md) for run, migration, and packaging commands.
+
+## Commit messages
+
+Use the same format when you suggest a commit message or create a commit.
+
+1. Write a short subject in the form `<type>: <summary>`. Choose the type that best describes
+   the main change, such as `feat`, `fix`, `refactor`, `docs`, `test`, `build`, `ci`, or `chore`.
+   For a release, use `Release vX.Y.Z: <summary>`.
+2. Leave one blank line. Use a short `- ` bullet for each distinct change. Put user-visible
+   changes first, then implementation details, tests, and documentation. For a release,
+   mention the version and release notes in the last bullet.
+3. Start the summary and each bullet with an imperative verb. Omit final periods.
+   Group related edits and include only changes in the commit.
+
+```text
+Release v1.3.1: improve tray controls and automate app updates
+
+- Let users double-click the tray icon to hide or restore the gallery
+- Restart after verified updates when there are no unsaved settings
+- Add tests for update failures and recovery
+- Set the version to 1.3.1 and add release notes
+```

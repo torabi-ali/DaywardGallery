@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -11,9 +10,21 @@ namespace DaywardGallery.Settings;
 
 public partial class WallpaperSetupWindow : Window
 {
-    public WallpaperSetupWindow()
+    private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _isPickingFolder;
+
+    public WallpaperSetupViewModel ViewModel { get; }
+    internal bool NeedsAttention => ViewModel.HasChanges || _isPickingFolder;
+
+    internal Task WaitForCloseAsync(CancellationToken cancellationToken) => _closed.Task.WaitAsync(cancellationToken);
+
+    public WallpaperSetupWindow(WallpaperSetupViewModel viewModel)
     {
+        ViewModel = viewModel;
         InitializeComponent();
+        DataContext = viewModel;
+        viewModel.CloseRequested += Close;
+        Closed += (_, _) => _closed.TrySetResult();
         Title = $"{WindowsInstallation.DisplayName} settings";
         if (!WindowsInstallation.IsInstalled)
         {
@@ -30,13 +41,8 @@ public partial class WallpaperSetupWindow : Window
 
     private void BrowseFolder(object sender, RoutedEventArgs e)
     {
-        if (DataContext is not WallpaperSetupViewModel viewModel)
-        {
-            return;
-        }
-
         var picker = new OpenFolderDialog { Title = "Choose a wallpaper folder" };
-        var currentPath = Environment.ExpandEnvironmentVariables(viewModel.WallpaperFolder.Trim());
+        var currentPath = Environment.ExpandEnvironmentVariables(ViewModel.WallpaperFolder.Trim());
         if (Directory.Exists(currentPath))
         {
             picker.InitialDirectory = Path.GetFullPath(currentPath);
@@ -44,15 +50,20 @@ public partial class WallpaperSetupWindow : Window
 
         try
         {
+            _isPickingFolder = true;
             if (picker.ShowDialog(this) == true)
             {
-                viewModel.SelectBrowsedFolder(picker.FolderName);
+                ViewModel.SelectBrowsedFolder(picker.FolderName);
                 FocusFolder();
             }
         }
         catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
         {
-            viewModel.ReportFolderPickerFailure(ex);
+            ViewModel.ReportFolderPickerFailure(ex);
+        }
+        finally
+        {
+            _isPickingFolder = false;
         }
     }
 

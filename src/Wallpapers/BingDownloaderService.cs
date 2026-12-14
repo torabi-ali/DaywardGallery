@@ -4,7 +4,6 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Windows.Media.Imaging;
 using DaywardGallery.Data.Models;
 using Microsoft.Data.Sqlite;

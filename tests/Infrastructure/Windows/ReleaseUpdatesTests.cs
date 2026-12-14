@@ -20,6 +20,30 @@ public class ReleaseUpdatesTests
     public void DeleteTemporaryDirectory() => _workspace.Dispose();
 
     [TestMethod]
+    public void HelperFailureBlocksOnlyTheAttemptedDigest()
+    {
+        var marker = _workspace.GetPath("DaywardGallery.failed");
+        var update = new ReleaseUpdate(new Version(3, 0, 0), AssetUri, 1, SHA256.HashData([1]));
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            WindowsInstallation.BeginUpdate(update, marker, digest =>
+            {
+                Assert.AreEqual(digest, File.ReadAllText(marker));
+                throw new InvalidOperationException("Helper failed before verification.");
+            }));
+
+        Assert.IsTrue(WindowsInstallation.FailedPreviously(update, marker));
+        Assert.IsFalse(WindowsInstallation.FailedPreviously(update with { Digest = SHA256.HashData([2]) }, marker));
+    }
+
+    [TestMethod]
+    public void CannotStartHelperWithoutRecordingTheAttempt()
+    {
+        var update = new ReleaseUpdate(new Version(3, 0, 0), AssetUri, 1, SHA256.HashData([1]));
+        Assert.ThrowsExactly<UnauthorizedAccessException>(() =>
+            WindowsInstallation.BeginUpdate(update, _workspace.DirectoryPath, _ => Assert.Fail("Helper started.")));
+    }
+
+    [TestMethod]
     [DataRow(AssetName)]
     public async Task CheckReturnsVersionAndVerifiedAssetMetadataForNewerRelease(string name)
     {
@@ -127,12 +151,43 @@ public class ReleaseUpdatesTests
         await new ReleaseUpdates(client).DownloadAsync(update, destination);
 
         CollectionAssert.AreEqual(bytes, File.ReadAllBytes(destination));
+        await ReleaseUpdates.VerifyForRestartAsync(destination, new Version(0, 0, 0), update);
         var saved = ReleaseUpdates.ReadStagedUpdate(destination, new Version(0, 0, 0));
         await ReleaseUpdates.VerifyStagedUpdateAsync(destination, saved);
         Assert.AreEqual(update.Version, saved.Version);
         Assert.ThrowsExactly<InvalidDataException>(() => ReleaseUpdates.ReadStagedUpdate(destination, saved.Version));
         Assert.IsFalse(File.Exists(destination + ".download"));
         Assert.IsFalse(File.Exists(destination + ".json.tmp"));
+    }
+
+    [TestMethod]
+    [DataRow("digest")]
+    [DataRow("size")]
+    [DataRow("version")]
+    [DataRow("missing")]
+    public async Task RestartRejectsChangedOrMissingManifestEvenWhenExecutableIsIntact(string change)
+    {
+        var executable = typeof(ApplicationSettings).Assembly.Location;
+        var bytes = File.ReadAllBytes(executable);
+        var update = new ReleaseUpdate(WindowsInstallation.ReadVersion(executable), AssetUri, bytes.Length,
+            SHA256.HashData(bytes));
+        var destination = _workspace.GetPath("DaywardGallery.pending");
+        File.WriteAllBytes(destination, bytes);
+        Task Verify() => ReleaseUpdates.VerifyForRestartAsync(destination, new Version(0, 0, 0), update);
+        if (change == "missing")
+        {
+            await Assert.ThrowsExactlyAsync<FileNotFoundException>(Verify);
+            return;
+        }
+
+        var altered = change switch
+        {
+            "digest" => update with { Digest = new byte[32] },
+            "size" => update with { Size = bytes.Length + 1 },
+            _ => update with { Version = new Version(99, 0, 0) }
+        };
+        File.WriteAllText(destination + ".json", System.Text.Json.JsonSerializer.Serialize(altered));
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(Verify);
     }
 
     [TestMethod]

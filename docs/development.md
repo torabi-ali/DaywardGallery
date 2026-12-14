@@ -1,5 +1,16 @@
 # Development
 
+## Project goals
+
+- Give Windows users a simple way to browse local photos and daily Bing wallpapers, set a
+  desktop background, and choose a folder for a slideshow.
+- Demonstrate WPF and MVVM in a working app. Keep each feature easy to trace from its XAML
+  binding to the view model and the service that does the work.
+- Preserve existing features when simplifying the code. Use the automated tests and
+  [Windows smoke checks](smoke-checks.md) to verify behavior.
+
+## Build and run
+
 Build on Windows with the [.NET 10 SDK][dotnet-10], which the GitHub workflows also use.
 The framework-dependent build needs the .NET 10 Desktop Runtime. The SDK and the self-contained
 Windows release each include it.
@@ -28,6 +39,19 @@ To reuse overrides from a Debug build that used `%LOCALAPPDATA%`, copy `appsetti
 
 Use a test Windows profile to verify sign-in, installation, and changes to the desktop wallpaper.
 [Windows smoke checks](smoke-checks.md)
+
+## Follow a WPF command
+
+1. In [App.xaml.cs](../src/App.xaml.cs), find `ShowWallpaperSetup`. It creates a new view model
+   each time a new Settings window opens. The gallery keeps one view model while it runs.
+2. [WallpaperSetupWindow](../src/Settings/WallpaperSetupWindow.xaml.cs) sets its `DataContext`
+   to the view model. The [XAML](../src/Settings/WallpaperSetupWindow.xaml) binds the folder
+   field to `WallpaperFolder` and the Save button to `SaveCommand`.
+3. [WallpaperSetupViewModel](../src/Settings/WallpaperSetupViewModel.cs) uses `HasFolder` to
+   enable Save. When you select Save, the view model validates the folder and passes any
+   changed preferences to [SettingService](../src/Settings/SettingService.cs).
+4. If the save fails, property notifications update the feedback text. On success, the
+   window handles `CloseRequested` and closes.
 
 ## Automated tests
 
@@ -121,7 +145,7 @@ the file or move it to use the defaults, then select **Retry**.
   has no choice saved.
 - `AutomaticUpdates` defaults to true, including for settings files from earlier releases.
   Clearing **Automatically update Dayward Gallery** in Settings cancels a background
-  download on save. Manual checks and **Restart to update** remain available.
+  download on save. A manual check still installs an available update and restarts the app.
 - `InitialLoadingImageCount` defaults to 10 for missing, invalid, or non-positive values. The first
   page is capped at 100. The list adds up to 10 photos at a time as you scroll or resize the window.
   The header shows the total number of indexed photos in the folder.
@@ -210,10 +234,15 @@ a download. The app verifies the size, SHA-256 digest, and file version before i
 `DaywardGallery.pending` and its JSON
 manifest. The app discards incomplete or invalid downloads on startup.
 
-The next launch and **Restart to update** both verify the staged release. The app waits for
-`DaywardGallery-update.exe` to confirm that it started before it exits. The helper waits for
+After a manual or automatic download, the app checks the manifest against the release metadata
+and verifies the file again. If Settings has unsaved changes or the folder picker is open,
+the app waits for Settings to close and repeats verification. If the app exits before the
+restart, the next launch can apply a verified download when automatic updates are on.
+The app records the release digest before it starts `DaywardGallery-update.exe`. If it cannot
+save the digest, the app stays open. It waits for the helper to confirm startup before it exits.
+The helper waits for
 the app to exit, takes the installation lock, and checks the file against the manifest and
-the digest supplied by the parent. A sign-in update starts the new version in the tray.
+the digest supplied by the parent. A hidden or minimized gallery restarts in the tray.
 
 An ordinary launch that finds a running app asks that instance to show the gallery. The request
 uses a same-user named pipe scoped to the Windows session and app data folder. A second sign-in
@@ -224,10 +253,13 @@ lock excludes competing launches while the child takes the application lock. The
 keeps a backup until the child loads settings, migrates SQLite, and creates the gallery and
 tray icon. Keep support for `--confirm-install <token>` and the older `--finish-update <process-id>`
 in future versions. A registration failure, a launch failure, or an exit before confirmation
-triggers rollback. The updater reopens the previous version and skips the failed digest on
-automatic checks. The user can retry it manually.
+triggers rollback. The updater reopens the previous version. After an update failure, the app
+waits one hour before the next automatic check. Automatic checks and startup skip a recorded
+digest until the user retries manually or a different release replaces it. Successful startup
+of the new version clears the record.
 
-Windows Settings can ask the running app to show the uninstall dialog. After confirmation,
+Windows Settings can ask the running app to show the uninstall dialog. A pending restart
+waits for the decision. Canceling the dialog keeps the update in progress. After confirmation,
 the maintenance helper waits for the parent to exit. It removes the startup entry, shortcut,
 and Installed apps entry before deleting the executable. If removal fails, it restores
 registration. Windows uses `cmd.exe` to remove the helper after it exits.
@@ -259,12 +291,12 @@ File version uses four parts. Product version uses the three-part project versio
 When you change a bundled dependency or the Windows runtime, check the published files against
 the [third-party notices](../THIRD-PARTY-NOTICES.txt). The .NET runtime pack supplies its
 `LICENSE.TXT` and `THIRD-PARTY-NOTICES.TXT`. The app embeds the project license and the notices
-so users can read them offline from **About Dayward Gallery…** in the tray menu.
+so users can read them offline from **More > About Dayward Gallery…** in the tray menu.
 
 ### GitHub Actions
 
 The [build workflow](../.github/workflows/build.yml) builds and tests pull requests to `main`
-when they are opened, updated, or reopened. It checks the merged commit when a pull request merges.
+when they are opened, updated, or reopened. It also builds and tests every push to `main`, including merges.
 Pushing a new `vMAJOR.MINOR.PATCH` tag starts the [release workflow](../.github/workflows/release.yml).
 It builds, tests, and packages the tagged commit, then publishes the Windows installer on GitHub Releases.
 
@@ -286,8 +318,10 @@ code fix or the release cannot be edited, merge the fix and use a new patch vers
 
 ### Verify the release
 
-In a test repository with Actions enabled, open a pull request and confirm that **Windows
-build** passes. Push a three-part tag that differs from the project version and confirm that
+In a test repository with Actions enabled, open a pull request to `main` and confirm that **Windows
+build** passes. Merge the pull request and confirm that the build runs once for the push to `main`.
+Push a commit directly to `main` and confirm that the build passes again.
+Push a three-part tag that differs from the project version and confirm that
 **Check release tag** fails and **Publish stable release** is skipped. Include the versioned
 notes in the test commit. Push the matching tag and confirm that both jobs pass.
 

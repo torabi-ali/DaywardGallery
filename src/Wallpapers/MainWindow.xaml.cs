@@ -1,4 +1,3 @@
-using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -12,20 +11,24 @@ public partial class MainWindow : Window
 {
     private readonly DispatcherTimer _selectedFileTimer;
     private readonly DispatcherTimer _toastTimer;
+    private readonly MainViewModel _gallery;
 
-    public MainWindow()
+    public MainWindow(MainViewModel gallery)
     {
+        _gallery = gallery;
         _selectedFileTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
         {
             Interval = TimeSpan.FromSeconds(1)
         };
-        _selectedFileTimer.Tick += (_, _) => (DataContext as MainViewModel)?.CheckSelectedFile();
+        _selectedFileTimer.Tick += (_, _) => _gallery.CheckSelectedFile();
         _toastTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
         {
             Interval = TimeSpan.FromSeconds(8)
         };
         _toastTimer.Tick += (_, _) => HideToast();
         InitializeComponent();
+        DataContext = gallery;
+        gallery.AnnounceFeedback += Announce;
         Title = WindowsInstallation.DisplayName;
     }
 
@@ -76,9 +79,9 @@ public partial class MainWindow : Window
 
     private void PhotoListScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (e.ViewportHeight > 0 && DataContext is MainViewModel gallery)
+        if (e.ViewportHeight > 0)
         {
-            gallery.UpdateViewport((int)e.VerticalOffset, (int)e.ViewportHeight);
+            _gallery.UpdateViewport((int)e.VerticalOffset, (int)e.ViewportHeight);
         }
     }
 
@@ -87,24 +90,11 @@ public partial class MainWindow : Window
         _selectedFileTimer.IsEnabled = IsVisible;
         if (IsVisible)
         {
-            (DataContext as MainViewModel)?.CheckSelectedFile();
+            _gallery.CheckSelectedFile();
         }
         else
         {
             HideToast();
-        }
-    }
-
-    private void GalleryDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
-    {
-        if (e.OldValue is MainViewModel previous)
-        {
-            previous.AnnounceFeedback -= Announce;
-        }
-
-        if (e.NewValue is MainViewModel current)
-        {
-            current.AnnounceFeedback += Announce;
         }
     }
 
@@ -129,7 +119,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (DataContext is MainViewModel { GalleryRefreshStatus: null })
+            if (_gallery.GalleryRefreshStatus is null)
             {
                 ShowToast("Wallpapers checked.");
                 return;

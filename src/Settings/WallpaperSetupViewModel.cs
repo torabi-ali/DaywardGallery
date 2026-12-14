@@ -1,12 +1,6 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security;
-using System.Text.Json;
-using System.Windows;
-using System.Windows.Input;
 using DaywardGallery.Presentation;
-using DaywardGallery.Wallpapers;
 
 namespace DaywardGallery.Settings;
 
@@ -55,14 +49,7 @@ public class WallpaperSetupViewModel : BaseViewModel
     public RelayCommand SaveCommand { get; }
     public RelayCommand CancelCommand { get; }
 
-    public WallpaperSetupViewModel()
-        : this(App.ServiceProvider.GetRequiredService<ISettingService>(),
-            App.ServiceProvider.GetRequiredService<ApplicationSettings>(),
-            App.ServiceProvider.GetRequiredService<ILogger<WallpaperSetupViewModel>>(),
-            settings => settings.ApplyStartup(), Clipboard.SetText, OpenWindowsSettings,
-            () => _ = App.ServiceProvider.GetRequiredService<MainViewModel>().RefreshAsync(),
-            enabled => ((App)Application.Current).SetAutomaticUpdates(enabled))
-    { }
+    internal event Action? CloseRequested;
 
     internal WallpaperSetupViewModel(ISettingService settingService, ApplicationSettings savedSettings,
         ILogger<WallpaperSetupViewModel> logger, Action<ApplicationSettings> applyStartup, Action<string> copyPath,
@@ -80,13 +67,13 @@ public class WallpaperSetupViewModel : BaseViewModel
         RunOnStartup = savedSettings.RunOnStartup;
         AutomaticUpdates = savedSettings.AutomaticUpdates;
 
-        CopyPathCommand = new RelayCommand(_ => CopyPath(), HasFolder);
-        OpenBackgroundSettingsCommand = new RelayCommand(_ => OpenBackgroundSettings(), HasFolder);
-        SaveCommand = new RelayCommand(_ => Save(), HasFolder);
-        CancelCommand = new RelayCommand(_ => CloseWindow());
+        CopyPathCommand = new(CopyPath, HasFolder);
+        OpenBackgroundSettingsCommand = new(OpenBackgroundSettings, HasFolder);
+        SaveCommand = new(Save, HasFolder);
+        CancelCommand = new(() => CloseRequested?.Invoke());
     }
 
-    private bool HasFolder(object? parameter) => !string.IsNullOrWhiteSpace(WallpaperFolder);
+    private bool HasFolder() => !string.IsNullOrWhiteSpace(WallpaperFolder);
 
     private string FolderSetting =>
         WallpaperFolder == _savedSettings.BasePath ? WallpaperFolder : WallpaperFolder.Trim();
@@ -119,7 +106,7 @@ public class WallpaperSetupViewModel : BaseViewModel
             ? _savedSettings.BasePath : GetFolderPath(create: true);
         if (folderPath is not null && TrySave(folderPath))
         {
-            CloseWindow();
+            CloseRequested?.Invoke();
         }
     }
 
@@ -169,7 +156,7 @@ public class WallpaperSetupViewModel : BaseViewModel
 
     private string? GetFolderPath(bool create)
     {
-        if (!HasFolder(null))
+        if (!HasFolder())
         {
             ShowFeedback(folderError: "Enter or browse to a wallpaper folder.");
             return null;
@@ -266,10 +253,5 @@ public class WallpaperSetupViewModel : BaseViewModel
         Status = status;
         RaisePropertyChanged(nameof(FolderError));
         RaisePropertyChanged(nameof(Status));
-    }
-
-    private static void OpenWindowsSettings(string uri)
-    {
-        using var settings = Process.Start(new ProcessStartInfo { FileName = uri, UseShellExecute = true });
     }
 }

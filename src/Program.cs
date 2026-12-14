@@ -1,10 +1,7 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Http;
 using System.Security;
-using System.Text.Json;
-using System.Windows;
 using DaywardGallery.Data;
 using DaywardGallery.Infrastructure.Windows;
 using DaywardGallery.Settings;
@@ -81,9 +78,13 @@ internal static class Program
         catch (Exception ex)
         {
             LogUnexpectedError(logger, ex);
-            MessageBox.Show($"{WindowsInstallation.DisplayName} stopped because of an error.\n\n"
-                + $"{ex.GetBaseException().Message}\n\nLog folder\n{WindowsInstallation.LogDirectory}",
-                WindowsInstallation.DisplayName, MessageBoxButton.OK, MessageBoxImage.Error);
+            // Let the waiting helper roll back without waiting for a dialog.
+            if (!services.GetRequiredService<WindowsInstallation>().IsStartingUpdate)
+            {
+                MessageBox.Show($"{WindowsInstallation.DisplayName} stopped because of an error.\n\n"
+                    + $"{ex.GetBaseException().Message}\n\nLog folder\n{WindowsInstallation.LogDirectory}",
+                    WindowsInstallation.DisplayName, MessageBoxButton.OK, MessageBoxImage.Error);
+            }
             return 1;
         }
         finally
@@ -108,7 +109,8 @@ internal static class Program
             {
                 logger.LogError(ex, "Could not load settings from {SettingsPath}. {FailureReason}",
                     path, ex.GetBaseException().Message);
-                if (!RetrySettings(path, ex.GetBaseException().Message, logger))
+                if (services.GetRequiredService<WindowsInstallation>().IsStartingUpdate
+                    || !RetrySettings(path, ex.GetBaseException().Message, logger))
                 {
                     settings = null;
                     return false;
@@ -189,10 +191,6 @@ internal static class Program
         services.AddSingleton(provider => provider.GetRequiredService<ISettingService>().LoadData());
 
         services.AddSingleton<WallpaperLibrary>();
-        services.AddSingleton<MainViewModel>();
-        services.AddTransient<MainWindow>();
-        services.AddTransient<WallpaperSetupViewModel>();
-        services.AddTransient<WallpaperSetupWindow>();
 
         return services.BuildServiceProvider();
     }

@@ -7,6 +7,11 @@ Dayward Gallery is a wallpaper gallery for Windows 11. Browse your photos, set o
 background, or use your photo folder for a Windows slideshow. The app adds new daily wallpapers
 from Bing. It is an independent app by Ali Torabi.
 
+The project also shows how to build a working Windows Presentation Foundation (WPF) app with
+the Model-View-ViewModel (MVVM) pattern. To see how the parts fit together,
+[follow the Save command](docs/development.md#follow-a-wpf-command) from the Settings window
+to the code that saves your preferences.
+
 **[Windows x64 releases][download]** · [Report an issue][issues]
 
 | At a glance | Details |
@@ -68,8 +73,11 @@ Dayward Gallery is an independent app and is not affiliated with or endorsed by 
 
 ## Use the system tray
 
-Start the app from the Start menu or click its tray icon to open the gallery. The title bar **X**
-and **Hide to tray** keep the app running. Choose **Exit Dayward Gallery** from the tray to stop it.
+Start the app from the Start menu or click its tray icon once to open the gallery.
+Double-click the tray icon to hide the gallery or restore it if it is hidden or minimized.
+The title bar **X** and **Hide to tray** keep the app running.
+Right-click the icon to open the tray menu. Choose **More > Open wallpapers folder** to browse
+your files or **Exit** to stop the app.
 To use the tray menu with the keyboard, press **Win+B**, select the Dayward Gallery icon,
 and press **Shift+F10**.
 
@@ -83,22 +91,22 @@ Under **Other system tray icons**, turn on **Dayward Gallery**. [Microsoft taskb
 ## Update and uninstall
 
 Automatic updates are on by default. The installed app checks GitHub at startup and every 12 hours.
-It downloads new stable releases in the background and applies a verified update the next time
-the app starts. Closing the gallery keeps the app running in the tray. To turn off automatic updates,
+It downloads and verifies new stable releases, then restarts automatically. A notification
+shows the new version. If you have unsaved changes in Settings, the app waits until you close
+Settings. If the gallery was hidden or minimized, it restarts in the tray. To turn off automatic updates,
 open **Settings…**, clear **Automatically update Dayward Gallery**, and select **Save**.
 
-Open **Settings…** or **Manage app** in the tray menu to see your version. Choose **Check for app
-updates** to check now. Save any changes in Settings before you choose **Restart to update**.
-With automatic updates off, apply a manual download before you exit. If an update fails,
-use **Check for app updates** to retry.
+Open **Settings…** in the tray menu to see your version. Choose **More > Check for app updates**
+to check now. This also installs an available update and restarts the app, even when automatic
+updates are off. If an update fails, use **Check for app updates** to retry.
 
-To remove the app, choose **Manage app > Uninstall Dayward Gallery…** or use
+To remove the app, choose **More > Uninstall Dayward Gallery…** or use
 **Settings > Apps > Installed apps**. Confirm removal in Dayward Gallery. Your settings,
 image history, and photos stay on this PC.
 
 ## Support and development
 
-Choose **About Dayward Gallery…** from the tray menu to find your version and read the licenses.
+Choose **More > About Dayward Gallery…** from the tray menu to find your version and read the licenses.
 The installed app writes daily warning and error logs in `%LOCALAPPDATA%\DaywardGallery\Logs`.
 If the app cannot read its settings, choose **Open settings folder** in the startup dialog. Repair
 the file or move it to use the defaults, then choose **Retry**.

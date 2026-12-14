@@ -142,6 +142,12 @@ public class MainViewModelTests
         Assert.IsTrue(viewModel.CanRetryRefresh);
         Assert.IsTrue(viewModel.CanChooseFolder);
 
+        var requested = false;
+        viewModel.ChooseFolderRequested += () => requested = true;
+        Assert.IsTrue(viewModel.ChooseFolderCommand.CanExecute(null));
+        viewModel.ChooseFolderCommand.Execute(null);
+        Assert.IsTrue(requested);
+
         settings.BasePath = _workspace.GetPath("Photos");
         await viewModel.RefreshAsync();
 

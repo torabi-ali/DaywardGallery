@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Windows.Forms;
-using System.Windows.Input;
 using DaywardGallery.Presentation;
 
 namespace DaywardGallery.Infrastructure.Windows;
@@ -8,54 +7,53 @@ namespace DaywardGallery.Infrastructure.Windows;
 internal sealed class TrayIcon : IDisposable
 {
     private readonly Icon _icon;
-    private readonly ContextMenuStrip _menu;
+    private readonly TrayMenu _menu;
     private readonly NotifyIcon _notifyIcon;
+    private readonly System.Windows.Forms.Timer _openTimer = new();
     private readonly AppMenuCommands _commands;
-    private readonly ToolStripMenuItem? _updateItem;
 
     public TrayIcon(AppMenuCommands commands)
     {
         _commands = commands;
         _icon = (Environment.ProcessPath is { } path ? Icon.ExtractAssociatedIcon(path) : null)
             ?? (Icon)SystemIcons.Application.Clone();
-        _menu = new ContextMenuStrip();
-        _menu.Items.Add(Item($"&Open {WindowsInstallation.DisplayName}", commands.Open));
-        _menu.Items.Add(Item("&Hide to tray", commands.Hide));
-        _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(Item("&Refresh wallpapers", commands.Refresh));
-        _menu.Items.Add(Item("Open wallpapers &folder", commands.OpenFolder));
-        _menu.Items.Add(Item("&Settings…", commands.WallpaperSetup));
-        if (commands.IsInstalled)
-        {
-            _menu.Items.Add(new ToolStripSeparator());
-            var manage = new ToolStripMenuItem($"&Manage app · Version {WindowsInstallation.CurrentVersion}");
-            _updateItem = Item("&" + commands.UpdateMenuText, commands.Update);
-            manage.DropDownItems.Add(_updateItem);
-            manage.DropDownItems.Add(Item($"&Uninstall {WindowsInstallation.ProductName}…", commands.Uninstall));
-            _menu.Items.Add(manage);
-        }
-        _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(Item($"&About {WindowsInstallation.ProductName}…", commands.About));
-        _menu.Items.Add(Item($"E&xit {WindowsInstallation.DisplayName}", commands.Exit));
+        _menu = new TrayMenu { DataContext = commands };
 
         _notifyIcon = new NotifyIcon
         {
             Icon = _icon,
-            ContextMenuStrip = _menu,
             Text = $"{WindowsInstallation.DisplayName} · {commands.Status}"
         };
         commands.PropertyChanged += UpdateMenu;
+        // The first click of a double-click also raises MouseClick.
+        _openTimer.Tick += (_, _) =>
+        {
+            _openTimer.Stop();
+            commands.Open.Execute(null);
+        };
         _notifyIcon.MouseClick += (_, args) =>
         {
             if (args.Button == MouseButtons.Left)
             {
-                commands.Open.Execute(null);
+                _openTimer.Interval = SystemInformation.DoubleClickTime;
+                _openTimer.Start();
+            }
+            else if (args.Button == MouseButtons.Right)
+            {
+                _openTimer.Stop();
+                _menu.ShowAtCursor();
+            }
+        };
+        _notifyIcon.MouseDoubleClick += (_, args) =>
+        {
+            if (args.Button == MouseButtons.Left)
+            {
+                _openTimer.Stop();
+                commands.ToggleGallery.Execute(null);
             }
         };
         _notifyIcon.Visible = true;
     }
-
-    private static ToolStripMenuItem Item(string text, ICommand command) => new(text) { Command = command };
 
     public void ShowNotification(string message, bool warning)
     {
@@ -70,17 +68,14 @@ internal sealed class TrayIcon : IDisposable
         {
             _notifyIcon.Text = $"{WindowsInstallation.DisplayName} · {_commands.Status}";
         }
-        else if (args.PropertyName == nameof(AppMenuCommands.UpdateMenuText) && _updateItem is not null)
-        {
-            _updateItem.Text = "&" + _commands.UpdateMenuText;
-        }
     }
 
     public void Dispose()
     {
         _commands.PropertyChanged -= UpdateMenu;
+        _openTimer.Dispose();
         _notifyIcon.Dispose();
-        _menu.Dispose();
+        _menu.IsOpen = false;
         _icon.Dispose();
     }
 }

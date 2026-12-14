@@ -1,0 +1,51 @@
+using DaywardGallery.Presentation;
+
+namespace DaywardGallery.Tests.Presentation;
+
+[TestClass]
+public class UninstallPromptTests
+{
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void OnlyConfirmedUninstallCancelsTheUpdateBeforeReleasingTheRestart(bool confirm)
+    {
+        var prompt = new UninstallPrompt();
+        using var update = new CancellationTokenSource();
+        Task restartWait = Task.CompletedTask;
+
+        var result = prompt.Show(() =>
+        {
+            Assert.IsTrue(prompt.IsOpen);
+            restartWait = prompt.Closed;
+            Assert.IsFalse(restartWait.IsCompleted);
+            Assert.IsFalse(update.IsCancellationRequested);
+            return confirm;
+        }, () =>
+        {
+            Assert.IsFalse(restartWait.IsCompleted);
+            update.Cancel();
+        });
+
+        Assert.AreEqual(confirm, result);
+        Assert.AreEqual(confirm, update.IsCancellationRequested);
+        Assert.IsTrue(restartWait.IsCompletedSuccessfully);
+        Assert.IsFalse(prompt.IsOpen);
+    }
+
+    [TestMethod]
+    public void DialogFailureReleasesTheRestartWithoutCancelingTheUpdate()
+    {
+        var prompt = new UninstallPrompt();
+        Task? restartWait = null;
+        Assert.ThrowsExactly<InvalidOperationException>(() => prompt.Show(() =>
+        {
+            restartWait = prompt.Closed;
+            throw new InvalidOperationException("Dialog failed.");
+        }, () => Assert.Fail("Update canceled.")));
+
+        Assert.IsNotNull(restartWait);
+        Assert.IsTrue(restartWait.IsCompletedSuccessfully);
+        Assert.IsFalse(prompt.IsOpen);
+    }
+}

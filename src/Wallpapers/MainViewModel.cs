@@ -1,10 +1,7 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security;
-using System.Windows;
-using System.Windows.Input;
 using DaywardGallery.Data.Models;
 using DaywardGallery.Infrastructure.Windows;
 using DaywardGallery.Presentation;
@@ -68,21 +65,11 @@ public class MainViewModel : BaseViewModel
             }
 
             _selectedImage = value;
-            _selectedFileExists = value is not null && File.Exists(value.Path);
-            RaisePropertyChanged(nameof(SelectedImage));
-            RaisePropertyChanged(nameof(PreviewPath));
-            UpdatePhotoStatus(GetMissingFileStatus(), announce: !_selectedFileExists);
-            CommandManager.InvalidateRequerySuggested();
+            UpdateSelection(File.Exists(value?.Path), selectionChanged: true);
         }
     }
 
-    public MainViewModel()
-        : this(App.ServiceProvider.GetRequiredService<ApplicationSettings>(),
-            App.ServiceProvider.GetRequiredService<WallpaperLibrary>(),
-            App.ServiceProvider.GetRequiredService<ILogger<MainViewModel>>(),
-            action => Application.Current.Dispatcher.Invoke(action), path => NativeMethods.SetWallpaper(path),
-            bingDownloader: App.ServiceProvider.GetRequiredService<BingDownloaderService>())
-    { }
+    internal event Action? ChooseFolderRequested;
 
     internal MainViewModel(ApplicationSettings settings, WallpaperLibrary library, ILogger<MainViewModel> logger,
         Action<Action> dispatch, Action<string> setWallpaper, Func<string, Task>? showInFolder = null,
@@ -95,19 +82,18 @@ public class MainViewModel : BaseViewModel
         _bingDownloader = bingDownloader;
 
         Images = new ReadOnlyObservableCollection<ImageInfo>(_images);
-        SetWallpaperCommand = new RelayCommand(async _ => await RunFileActionAsync(path =>
+        SetWallpaperCommand = new(async () => await RunFileActionAsync(path =>
         {
             setWallpaper(path);
             return Task.CompletedTask;
-        }, "Could not set the wallpaper.", GalleryFeedback.WallpaperSet), _ => _selectedFileExists);
+        }, "Could not set the wallpaper.", GalleryFeedback.WallpaperSet), () => _selectedFileExists);
         showInFolder ??= path => Task.Run(() => NativeMethods.ShowInFolder(path));
-        ShowInFolderCommand = new RelayCommand(async _ => await RunFileActionAsync(showInFolder,
-            "Could not show the wallpaper in File Explorer."), _ => _selectedFileExists);
-        RetryRefreshCommand = new RelayCommand(async _ => await RefreshAsync(announceResult: true),
-            _ => CanRetryRefresh);
-        ChooseFolderCommand = new RelayCommand(_ => App.ShowWallpaperSetup(focusFolder: true),
-            _ => CanChooseFolder);
-        OpenBingLinkCommand = new RelayCommand(parameter =>
+        ShowInFolderCommand = new(async () => await RunFileActionAsync(showInFolder,
+            "Could not show the wallpaper in File Explorer."), () => _selectedFileExists);
+        RetryRefreshCommand = new(async () => await RefreshAsync(announceResult: true),
+            () => CanRetryRefresh);
+        ChooseFolderCommand = new(() => ChooseFolderRequested?.Invoke(), () => CanChooseFolder);
+        OpenBingLinkCommand = new(parameter =>
         {
             if (parameter is Uri uri)
             {
@@ -118,7 +104,7 @@ public class MainViewModel : BaseViewModel
             }
         }, parameter => parameter is Uri);
         copyText ??= Clipboard.SetText;
-        CopyBingCopyrightCommand = new RelayCommand(_ =>
+        CopyBingCopyrightCommand = new(() =>
         {
             if (SelectedImage?.BingDetails?.Copyright is { } copyright)
             {
@@ -128,7 +114,7 @@ public class MainViewModel : BaseViewModel
                     AnnounceFeedback?.Invoke(GalleryFeedback.BingCopyrightCopied);
                 }, "Could not copy copyright text.");
             }
-        }, _ => SelectedImage?.BingDetails?.Copyright is not null);
+        }, () => SelectedImage?.BingDetails?.Copyright is not null);
 
         Initialization = _refreshTask = InitializeAsync(_refreshCancellation.Token);
     }
@@ -165,14 +151,23 @@ public class MainViewModel : BaseViewModel
 
     internal void CheckSelectedFile()
     {
-        var exists = SelectedImage is { } image && File.Exists(image.Path);
+        var exists = File.Exists(SelectedImage?.Path);
         if (exists != _selectedFileExists)
         {
-            _selectedFileExists = exists;
-            RaisePropertyChanged(nameof(PreviewPath));
-            UpdatePhotoStatus(GetMissingFileStatus(), announce: !exists);
-            CommandManager.InvalidateRequerySuggested();
+            UpdateSelection(exists, selectionChanged: false);
         }
+    }
+
+    private void UpdateSelection(bool exists, bool selectionChanged)
+    {
+        _selectedFileExists = exists;
+        if (selectionChanged)
+        {
+            RaisePropertyChanged(nameof(SelectedImage));
+        }
+        RaisePropertyChanged(nameof(PreviewPath));
+        UpdatePhotoStatus(GetMissingFileStatus(), announce: !exists);
+        CommandManager.InvalidateRequerySuggested();
     }
 
     private async Task InitializeAsync(CancellationToken cancellationToken)

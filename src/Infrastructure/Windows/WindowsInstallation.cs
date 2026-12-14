@@ -1,10 +1,7 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Text.Json;
-using System.Windows;
 using DaywardGallery.Settings;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
@@ -44,6 +41,7 @@ internal sealed class WindowsInstallation : IDisposable
     private EventWaitHandle? _startupReady;
     private bool _signIn;
     internal Exception? UpdateFailure { get; private set; }
+    internal bool IsStartingUpdate => _startupReady is not null && File.Exists(PreviousExecutable);
 
     public static string DataDirectory { get; } = GetDataDirectory();
     public static string DatabasePath => Path.Combine(DataDirectory, DatabaseName);
@@ -187,9 +185,12 @@ internal sealed class WindowsInstallation : IDisposable
             try
             {
                 var update = ReleaseUpdates.ReadStagedUpdate(PendingExecutable, CurrentVersion);
-                ReleaseUpdates.VerifyStagedUpdateAsync(PendingExecutable, update).GetAwaiter().GetResult();
-                ApplyUpdate(update, _signIn);
-                return true;
+                if (!FailedPreviously(update))
+                {
+                    ReleaseUpdates.VerifyStagedUpdateAsync(PendingExecutable, update).GetAwaiter().GetResult();
+                    ApplyUpdate(update, _signIn);
+                    return true;
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
                 or JsonException or Win32Exception or InvalidOperationException)
@@ -224,8 +225,10 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
-    internal static bool FailedPreviously(ReleaseUpdate update) =>
-        File.Exists(FailedUpdate) && File.ReadAllText(FailedUpdate) == Convert.ToHexString(update.Digest);
+    internal static bool FailedPreviously(ReleaseUpdate update, string marker) =>
+        File.Exists(marker) && File.ReadAllText(marker) == Convert.ToHexString(update.Digest);
+
+    internal static bool FailedPreviously(ReleaseUpdate update) => FailedPreviously(update, FailedUpdate);
 
     private static void RepairRegistration()
     {
@@ -260,21 +263,30 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    internal static void BeginUpdate(ReleaseUpdate update, string marker, Action<string> startHelper)
+    {
+        // ConfirmStartup removes the marker only after the new version is running.
+        var digest = Convert.ToHexString(update.Digest);
+        File.WriteAllText(marker, digest);
+        startHelper(digest);
+    }
+
     public void ApplyUpdate(ReleaseUpdate update, bool signIn = false)
     {
-        StartHelper(UpdateHelperExecutable, handoff =>
-        {
-            var startInfo = CreateStartInfo(UpdateHelperExecutable);
-            startInfo.ArgumentList.Add(UpdateArgument);
-            startInfo.ArgumentList.Add(Environment.ProcessId.ToString());
-            startInfo.ArgumentList.Add(handoff);
-            startInfo.ArgumentList.Add(Convert.ToHexString(update.Digest));
-            if (signIn)
+        BeginUpdate(update, FailedUpdate, digest =>
+            StartHelper(UpdateHelperExecutable, handoff =>
             {
-                startInfo.ArgumentList.Add(NativeMethods.SignInArgument);
-            }
-            return startInfo;
-        });
+                var startInfo = CreateStartInfo(UpdateHelperExecutable);
+                startInfo.ArgumentList.Add(UpdateArgument);
+                startInfo.ArgumentList.Add(Environment.ProcessId.ToString());
+                startInfo.ArgumentList.Add(handoff);
+                startInfo.ArgumentList.Add(digest);
+                if (signIn)
+                {
+                    startInfo.ArgumentList.Add(NativeMethods.SignInArgument);
+                }
+                return startInfo;
+            }));
     }
 
     public void Dispose()
@@ -302,7 +314,7 @@ internal sealed class WindowsInstallation : IDisposable
             {
                 Caption = ProductName,
                 Heading = $"Install {ProductName} {CurrentVersion} for your Windows account?",
-                Text = "Dayward Gallery downloads app updates automatically. "
+                Text = "Dayward Gallery installs updates and restarts automatically. "
                     + "You can turn this off in Settings.",
                 Verification = startup,
                 AllowCancel = true,
@@ -448,7 +460,6 @@ internal sealed class WindowsInstallation : IDisposable
             }
 
             ReleaseUpdates.VerifyStagedUpdateAsync(PendingExecutable, update).GetAwaiter().GetResult();
-            File.WriteAllText(FailedUpdate, digest);
             File.Delete(PendingExecutable + ".json");
             InstallPendingExecutable(installLock, signIn);
         }

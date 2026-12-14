@@ -8,6 +8,8 @@ namespace DaywardGallery.Tests.Settings;
 [TestClass]
 public class WallpaperSetupViewModelTests
 {
+    private int _closeRequests;
+
     [TestMethod]
     public void SavePersistsEditsBeforeApplyingAndClosing()
     {
@@ -37,7 +39,7 @@ public class WallpaperSetupViewModelTests
         Assert.IsFalse(savedSettings.RunOnStartup);
         Assert.AreEqual(12, savedSettings.InitialLoadingImageCount);
         Assert.IsTrue(Directory.Exists(folder));
-        Assert.IsTrue(viewModel.CloseWindowFlag);
+        Assert.AreEqual(1, _closeRequests);
     }
 
     [TestMethod]
@@ -90,7 +92,7 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(originalSettings, savedSettings);
         Assert.AreEqual(folder, viewModel.WallpaperFolder);
         Assert.IsFalse(viewModel.RunOnStartup);
-        Assert.IsFalse(viewModel.CloseWindowFlag);
+        Assert.AreEqual(0, _closeRequests);
     }
 
     [TestMethod]
@@ -107,7 +109,7 @@ public class WallpaperSetupViewModelTests
         Assert.IsTrue(viewModel.HasChanges);
         viewModel.SaveCommand.Execute(null);
 
-        Assert.IsTrue(viewModel.CloseWindowFlag);
+        Assert.AreEqual(1, _closeRequests);
         Assert.IsFalse(viewModel.HasChanges);
         Assert.IsFalse(service.LoadData().AutomaticUpdates);
         Assert.AreEqual("Unavailable photo folder", File.ReadAllText(settings.BasePath));
@@ -126,7 +128,7 @@ public class WallpaperSetupViewModelTests
 
         StringAssert.Contains(viewModel.FolderError, "Enter the folder path directly.");
         Assert.AreEqual(draft, viewModel.WallpaperFolder);
-        Assert.IsFalse(viewModel.CloseWindowFlag);
+        Assert.AreEqual(0, _closeRequests);
 
         viewModel.SelectBrowsedFolder(draft);
 
@@ -152,7 +154,7 @@ public class WallpaperSetupViewModelTests
         StringAssert.Contains(viewModel.FolderError, "Could not use the wallpaper folder");
         Assert.AreEqual(workspace.DirectoryPath, savedSettings.BasePath);
         Assert.AreEqual(wallpaperPath, viewModel.WallpaperFolder);
-        Assert.IsFalse(viewModel.CloseWindowFlag);
+        Assert.AreEqual(0, _closeRequests);
     }
 
     [TestMethod]
@@ -179,7 +181,7 @@ public class WallpaperSetupViewModelTests
 
         Assert.IsTrue(opened);
         Assert.IsTrue(File.Exists(olderWallpaper));
-        Assert.IsFalse(viewModel.CloseWindowFlag);
+        Assert.AreEqual(0, _closeRequests);
     }
 
     [TestMethod]
@@ -193,7 +195,7 @@ public class WallpaperSetupViewModelTests
         viewModel.OpenBackgroundSettingsCommand.Execute(null);
 
         StringAssert.Contains(viewModel.Status, "Personalization > Background");
-        Assert.IsFalse(viewModel.CloseWindowFlag);
+        Assert.AreEqual(0, _closeRequests);
     }
 
     [TestMethod]
@@ -219,7 +221,7 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(savedSettings, service.LoadData());
         Assert.IsTrue(savedSettings.RunOnStartup);
         Assert.IsFalse(opened);
-        Assert.IsFalse(viewModel.CloseWindowFlag);
+        Assert.AreEqual(0, _closeRequests);
 
         failStartup = false;
         viewModel.OpenBackgroundSettingsCommand.Execute(null);
@@ -274,7 +276,7 @@ public class WallpaperSetupViewModelTests
 
         StringAssert.Contains(viewModel.FolderError, "Enter a full folder path");
         Assert.AreEqual("legacy-relative-path", savedSettings.BasePath);
-        Assert.IsFalse(viewModel.CloseWindowFlag);
+        Assert.AreEqual(0, _closeRequests);
     }
 
     [TestMethod]
@@ -291,16 +293,20 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual("original", savedSettings.BasePath);
         Assert.IsTrue(savedSettings.AutomaticUpdates);
         Assert.IsFalse(savedSettings.RunOnStartup);
-        Assert.IsTrue(viewModel.CloseWindowFlag);
+        Assert.AreEqual(1, _closeRequests);
     }
 
-    private static WallpaperSetupViewModel CreateSetup(ISettingService service, ApplicationSettings savedSettings,
+    private WallpaperSetupViewModel CreateSetup(ISettingService service, ApplicationSettings savedSettings,
         Action<ApplicationSettings>? applyStartup = null, Action<string>? copyPath = null,
-        Action<string>? openSettings = null, Action<bool>? updatesChanged = null) =>
-        new(service, savedSettings, NullLogger<WallpaperSetupViewModel>.Instance,
+        Action<string>? openSettings = null, Action<bool>? updatesChanged = null)
+    {
+        var viewModel = new WallpaperSetupViewModel(service, savedSettings, NullLogger<WallpaperSetupViewModel>.Instance,
             applyStartup ?? (_ => Assert.Fail("Startup settings were applied.")),
             copyPath ?? (_ => Assert.Fail("The folder path was copied.")),
             openSettings ?? (_ => Assert.Fail("Windows Background settings opened.")), updatesChanged: updatesChanged);
+        viewModel.CloseRequested += () => _closeRequests++;
+        return viewModel;
+    }
 
     private sealed class StubSettingService : ISettingService
     {
