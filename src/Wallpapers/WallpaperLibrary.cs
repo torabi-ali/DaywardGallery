@@ -14,49 +14,65 @@ public sealed class WallpaperLibrary(ApplicationDbContext dbContext)
     internal async Task<List<ImageInfo>> ReadCachedAsync(string folder, CancellationToken cancellationToken)
     {
         var fullFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        var images = await dbContext.Images.AsNoTracking().ToListAsync(cancellationToken);
-        var current = OrderImages(images.Where(image => Path.GetDirectoryName(image.Path) == fullFolder));
-        await LoadBingDetailsAsync(current, cancellationToken);
-        return current;
+        var prefix = FolderPrefix(fullFolder);
+        var images = await dbContext.Images.AsNoTracking()
+            .Where(image => image.Path.StartsWith(prefix)).ToListAsync(cancellationToken);
+        images.RemoveAll(image => Path.GetDirectoryName(image.Path) != fullFolder);
+        if (images.Count > 0)
+        {
+            var metadata = await ReadFolderMetadataAsync(prefix, cancellationToken);
+            foreach (var image in images)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (metadata.TryGetValue(image.Path, out var photo))
+                {
+                    ApplyBingDetails(image, photo, new FileInfo(image.Path));
+                }
+            }
+        }
+
+        return OrderImages(images);
     }
 
     internal async Task<List<ImageInfo>> RefreshAsync(string folder, CancellationToken cancellationToken)
     {
-        var files = new Dictionary<string, FileInfo>(StringComparer.Ordinal);
-        foreach (var file in new DirectoryInfo(folder).EnumerateFiles())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (ImageExtensions.Contains(file.Extension) && file.Exists)
-            {
-                files.Add(file.FullName, file);
-            }
-        }
-
-        var current = new List<ImageInfo>(files.Count);
+        cancellationToken.ThrowIfCancellationRequested();
+        var directory = new DirectoryInfo(folder);
+        var remaining = await dbContext.Images.AsNoTracking()
+            .ToDictionaryAsync(image => image.Path, StringComparer.Ordinal, cancellationToken);
+        var metadata = await ReadFolderMetadataAsync(FolderPrefix(directory.FullName), cancellationToken);
+        var current = new List<ImageInfo>(remaining.Count);
         try
         {
-            var images = await dbContext.Images.ToListAsync(cancellationToken);
-            foreach (var image in images)
+            foreach (var file in directory.EnumerateFiles())
             {
-                if (files.Remove(image.Path, out var file))
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!ImageExtensions.Contains(file.Extension) || !file.Exists)
                 {
-                    image.ModifiedUtc = file.LastWriteTimeUtc;
-                    current.Add(image);
+                    continue;
                 }
-                else
-                {
-                    dbContext.Images.Remove(image);
-                }
-            }
 
-            foreach (var file in files.Values)
-            {
-                var image = new ImageInfo { Path = file.FullName, ModifiedUtc = file.LastWriteTimeUtc };
-                dbContext.Images.Add(image);
+                if (!remaining.Remove(file.FullName, out var image))
+                {
+                    image = new ImageInfo { Path = file.FullName };
+                    dbContext.Images.Add(image);
+                }
+                else if (image.ModifiedUtc != file.LastWriteTimeUtc)
+                {
+                    dbContext.Images.Attach(image);
+                }
+
+                image.ModifiedUtc = file.LastWriteTimeUtc;
+                if (metadata.TryGetValue(image.Path, out var photo))
+                {
+                    ApplyBingDetails(image, photo, file);
+                }
                 current.Add(image);
             }
 
-            await LoadBingDetailsAsync(current, cancellationToken);
+            // Only remove missing entries after the entire directory was read successfully.
+            cancellationToken.ThrowIfCancellationRequested();
+            dbContext.Images.RemoveRange(remaining.Values);
             await dbContext.SaveChangesAsync(cancellationToken);
         }
         finally
@@ -92,32 +108,19 @@ public sealed class WallpaperLibrary(ApplicationDbContext dbContext)
         }
     }
 
-    private async Task LoadBingDetailsAsync(List<ImageInfo> images, CancellationToken cancellationToken)
+    private static string FolderPrefix(string folder) =>
+        Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar;
+
+    private Task<Dictionary<string, BingPhotoMetadata>> ReadFolderMetadataAsync(string prefix,
+        CancellationToken cancellationToken) =>
+        dbContext.BingPhotoMetadata.AsNoTracking().Where(photo => photo.Path.StartsWith(prefix))
+            .ToDictionaryAsync(photo => photo.Path, StringComparer.Ordinal, cancellationToken);
+
+    private static void ApplyBingDetails(ImageInfo image, BingPhotoMetadata photo, FileInfo file)
     {
-        if (images.Count == 0)
+        if (file.Exists && file.LastWriteTimeUtc == photo.ModifiedUtc && file.Length == photo.FileLength)
         {
-            return;
-        }
-
-        var folder = Path.GetDirectoryName(images[0].Path)!;
-        var prefix = Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar;
-        var byPath = images.ToDictionary(image => image.Path, StringComparer.Ordinal);
-        var metadata = await dbContext.BingPhotoMetadata.AsNoTracking()
-            .Where(photo => photo.Path.StartsWith(prefix)).ToListAsync(cancellationToken);
-
-        foreach (var photo in metadata)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!byPath.TryGetValue(photo.Path, out var image))
-            {
-                continue;
-            }
-
-            var file = new FileInfo(photo.Path);
-            if (file.Exists && file.LastWriteTimeUtc == photo.ModifiedUtc && file.Length == photo.FileLength)
-            {
-                image.BingDetails = BingArchiveImage.ReadDetails(photo);
-            }
+            image.BingDetails = BingArchiveImage.ReadDetails(photo);
         }
     }
 

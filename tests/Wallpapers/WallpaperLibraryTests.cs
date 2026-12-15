@@ -41,6 +41,37 @@ public class WallpaperLibraryTests
     }
 
     [TestMethod]
+    public async Task RefreshTracksOnlyChangesAndPreservesTheEditedPhotoId()
+    {
+        using var workspace = new TestWorkspace();
+        using var db = workspace.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var folder = Directory.CreateDirectory(workspace.GetPath("Photos")).FullName;
+        var edited = Path.Combine(folder, "edited.jpg");
+        var unchanged = Path.Combine(folder, "unchanged.png");
+        File.WriteAllText(edited, "first");
+        File.WriteAllText(unchanged, "second");
+        var library = new WallpaperLibrary(db);
+        var original = await library.RefreshAsync(folder, CancellationToken.None);
+        var id = original.Single(image => image.Path == edited).Id;
+
+        var tracked = 0;
+        db.ChangeTracker.Tracked += (_, _) => tracked++;
+        await library.RefreshAsync(folder, CancellationToken.None);
+        Assert.AreEqual(0, tracked);
+
+        var modified = File.GetLastWriteTimeUtc(unchanged).AddDays(1);
+        File.SetLastWriteTimeUtc(edited, modified);
+        var refreshed = await library.RefreshAsync(folder, CancellationToken.None);
+        Assert.AreEqual(1, tracked);
+        Assert.AreEqual(id, refreshed[0].Id);
+        var cached = await library.ReadCachedAsync(folder, CancellationToken.None);
+        Assert.AreEqual(id, cached[0].Id);
+        Assert.AreEqual(modified, cached[0].ModifiedUtc);
+        Assert.AreEqual(unchanged, cached[1].Path);
+    }
+
+    [TestMethod]
     public async Task UnavailableFolderAndCancellationKeepThePreviousIndex()
     {
         using var workspace = new TestWorkspace();

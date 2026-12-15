@@ -45,6 +45,30 @@ public class MainViewModelTests
     }
 
     [TestMethod]
+    public async Task RemovingTheSelectionKeepsTheNextRowOrTheLastRemainingRow()
+    {
+        using var db = _workspace.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var folder = _workspace.GetPath("Photos");
+        var date = DateTime.UtcNow;
+        for (var i = 0; i < 4; i++)
+        {
+            WritePhoto(folder, $"{i}.jpg", date.AddDays(-i));
+        }
+
+        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder });
+        await gallery.Initialization;
+        gallery.SelectedImage = gallery.Images[2];
+        File.Delete(gallery.Images[2].Path);
+        await gallery.RefreshAsync();
+        Assert.AreEqual("3.jpg", gallery.SelectedImage?.Name);
+
+        File.Delete(gallery.Images[2].Path);
+        await gallery.RefreshAsync();
+        Assert.AreEqual("1.jpg", gallery.SelectedImage?.Name);
+    }
+
+    [TestMethod]
     public async Task ScrollingNearTheEndLoadsOneBatchAndStopsAtTheLastPhoto()
     {
         using var db = _workspace.CreateDbContext();
@@ -124,6 +148,8 @@ public class MainViewModelTests
         Assert.AreEqual(0, viewModel.TotalImageCount);
         Assert.IsNull(viewModel.SelectedImage);
         Assert.IsTrue(viewModel.CanChooseFolder);
+        StringAssert.Contains(viewModel.FolderHint, selected);
+        StringAssert.Contains(viewModel.FolderHint, "JPEG");
         Assert.IsFalse(await db.Images.AnyAsync());
     }
 
@@ -139,6 +165,7 @@ public class MainViewModelTests
         await viewModel.Initialization;
 
         Assert.AreEqual(unavailable, viewModel.UnavailableFolder);
+        Assert.AreEqual(unavailable, viewModel.FolderHint);
         Assert.IsTrue(viewModel.CanRetryRefresh);
         Assert.IsTrue(viewModel.CanChooseFolder);
 

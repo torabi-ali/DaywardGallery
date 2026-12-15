@@ -1,6 +1,17 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <FontFamily x:Key="DaywardFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <!-- A read-only message needs a Tab stop only when the user can scroll it. -->
+    <Style x:Key="ScrollableText" TargetType="ScrollViewer">
+        <Setter Property="Focusable" Value="True" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Style.Triggers>
+            <Trigger Property="ScrollableHeight" Value="0">
+                <Setter Property="Focusable" Value="False" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
     <Style x:Key="Heading" TargetType="TextBlock">
         <Setter Property="FontSize" Value="20" />
         <Setter Property="FontWeight" Value="SemiBold" />

@@ -34,10 +34,9 @@ internal sealed class AppMenuCommands : BaseViewModel
     public RelayCommand Exit { get; }
     public RelayCommand About { get; }
     public RelayCommand Update { get; }
-    public RelayCommand Uninstall { get; }
     public bool IsInstalled => WindowsInstallation.IsInstalled;
     public Version InstalledVersion => WindowsInstallation.CurrentVersion;
-    public string UpdateMenuText => "Check for app updates";
+    public string UpdateMenuText => "Chec_k for app updates";
     public string? UpdateStatus => _maintenanceStage switch
     {
         MaintenanceStage.Checking => "Checking for app updates…",
@@ -92,7 +91,6 @@ internal sealed class AppMenuCommands : BaseViewModel
         Exit = new(async () => await ExitAsync(), () => CanExit);
         About = new(() => app.ShowWindow(app.Windows.OfType<AboutWindow>().FirstOrDefault() ?? new AboutWindow()));
         Update = new(async () => await UpdateAsync(automatic: false), CanManage);
-        Uninstall = new(async () => await UninstallAsync(), () => IsInstalled && CanExit);
         gallery.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(MainViewModel.RefreshStatus))
@@ -146,7 +144,7 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
     }
 
-    private async Task UninstallAsync()
+    internal async Task UninstallAsync()
     {
         if (!IsInstalled || !CanExit)
         {
@@ -163,7 +161,7 @@ internal sealed class AppMenuCommands : BaseViewModel
         catch (Exception ex)
         {
             LogFailure(ex);
-            _app.ShowNotification("Could not start uninstall. Try again from More in the tray menu.", warning: true);
+            _app.ShowNotification("Could not start uninstall. Try again from Windows Settings.", warning: true);
         }
         finally
         {

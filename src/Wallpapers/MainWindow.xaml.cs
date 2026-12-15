@@ -1,5 +1,6 @@
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -39,13 +40,17 @@ public partial class MainWindow : Window
         var compact = width + grid.Margin.Left * 2 < 520 || height + grid.Margin.Top * 2 < 320;
         grid.Margin = new Thickness(compact ? 8 : 16);
         TextElement.SetFontSize(RefreshFooter, width < 400 ? 12 : 14);
-        RefreshStatusScroll.MaxHeight = height < 320 ? 38 : 60;
+    }
 
+    private void GallerySizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var (width, height) = (e.NewSize.Width, e.NewSize.Height);
         // Reserve room for a 16:9 wallpaper and its caption and actions.
         const double detailsHeight = 120;
         const double aspectRatio = 16.0 / 9;
         var previewHeight = width / aspectRatio + detailsHeight;
-        var stacked = width < 680 || height >= previewHeight;
+        // Stack when two columns cannot fit, or there is room above the preview for two full rows.
+        var stacked = width < 580 || height >= previewHeight + 168;
         var maxLibraryWidth = Math.Clamp(width * 0.36, 260, 360);
         var libraryWidth = Math.Clamp(width - (height - detailsHeight) * aspectRatio - 16, 260, maxLibraryWidth);
         var fill = new GridLength(1, GridUnitType.Star);
@@ -57,19 +62,30 @@ public partial class MainWindow : Window
         Grid.SetColumn(Preview, stacked ? 0 : 1);
         Grid.SetRow(Preview, stacked ? 1 : 0);
         Preview.Margin = stacked ? new Thickness(0, 8, 0, 0) : new Thickness(16, 0, 0, 0);
+
+        // In a single column, use the heading space and leave both toolbar buttons uncovered.
+        ToastPanel.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        ToastPanel.Margin = stacked ? new Thickness(0, 0, 76, 0) : new Thickness(8);
+        ToastPanel.Padding = stacked ? new Thickness(8, 4, 8, 4) : new Thickness(12, 8, 12, 8);
+        UpdateHeading();
     }
 
     private void PreviewSizeChanged(object sender, SizeChangedEventArgs e)
     {
         var compact = e.NewSize.Height < 220;
         PhotoTitle.FontSize = compact ? 16 : 20;
-        Caption.MaxHeight = compact ? 24 : e.NewSize.Height < 360 ? 68 : 128;
+        Caption.MaxHeight = compact ? 24 : e.NewSize.Height < 360 ? 72 : 128;
         Caption.Margin = new Thickness(0, compact ? 4 : 10, 0, 0);
         Actions.Margin = new Thickness(0, compact ? 4 : 12, 0, 0);
-        PhotoStatusScroll.MaxHeight = compact ? 20 : 48;
-        var iconsOnly = e.NewSize.Width < 460;
-        FolderLabel.Visibility = SourceLabel.Visibility = iconsOnly ? Visibility.Collapsed : Visibility.Visible;
-        SourceIcon.Visibility = iconsOnly ? Visibility.Visible : Visibility.Collapsed;
+        UpdatePhotoStatusHeight();
+
+        // Keep AccessText active for Alt+D and Alt+P even when only the icons fit.
+        var showFolder = e.NewSize.Width >= 380;
+        var showSource = e.NewSize.Width >= 444;
+        FolderLabel.Width = showFolder ? double.NaN : 0;
+        FolderLabel.Margin = new Thickness(showFolder ? 8 : 0, 0, 0, 0);
+        SourceLabel.Width = showSource ? double.NaN : 0;
+        SourceIcon.Visibility = showSource ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void PreviewImageSizeChanged(object sender, SizeChangedEventArgs e)
@@ -79,9 +95,32 @@ public partial class MainWindow : Window
 
     private void PhotoListScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (e.ViewportHeight > 0)
+        if (e.ViewportHeight > 0 && e.OriginalSource is ScrollViewer viewer)
         {
+            var count = PhotoList.Items.Count;
             _gallery.UpdateViewport((int)e.VerticalOffset, (int)e.ViewportHeight);
+
+            // Keep a visible selection on screen when the list shrinks, without undoing a scroll.
+            var end = e.VerticalOffset + e.ViewportHeight;
+            var previousEnd = end - e.VerticalChange - e.ViewportHeightChange;
+            if (e.ViewportHeightChange < 0 && PhotoList.SelectedIndex >= end
+                && PhotoList.SelectedIndex <= previousEnd)
+            {
+                PhotoList.ScrollIntoView(PhotoList.SelectedItem);
+            }
+            else if (PhotoList.Items.Count > count)
+            {
+                // Appending a page can move the virtualized list past the row that triggered it.
+                viewer.ScrollToVerticalOffset(e.VerticalOffset);
+            }
+        }
+    }
+
+    private void PhotoSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (PhotoList.SelectedItem is { } selected)
+        {
+            PhotoList.ScrollIntoView(selected);
         }
     }
 
@@ -126,6 +165,7 @@ public partial class MainWindow : Window
             }
         }
 
+        HideToast();
         AnnounceStatus(feedback == GalleryFeedback.Photo ? PhotoFeedback : RefreshFeedback);
     }
 
@@ -139,6 +179,7 @@ public partial class MainWindow : Window
         _toastTimer.Stop();
         ToastText.Text = message;
         ToastPanel.Visibility = Visibility.Visible;
+        UpdateHeading();
         _toastTimer.Start();
         AnnounceStatus(ToastText);
     }
@@ -147,7 +188,12 @@ public partial class MainWindow : Window
     {
         _toastTimer.Stop();
         ToastPanel.Visibility = Visibility.Collapsed;
+        UpdateHeading();
     }
+
+    private void UpdateHeading() =>
+        LibraryHeading.Visibility = Grid.GetColumn(Preview) == 0 && ToastPanel.Visibility == Visibility.Visible
+            ? Visibility.Hidden : Visibility.Visible;
 
     private void AnnounceStatus(TextBlock status)
     {
@@ -165,6 +211,15 @@ public partial class MainWindow : Window
     {
         ((ScrollViewer)sender).ScrollToTop();
     }
+
+    private void PhotoStatusChanged(object sender, DataTransferEventArgs e)
+    {
+        UpdatePhotoStatusHeight();
+        PhotoStatusScroll.ScrollToTop();
+    }
+
+    private void UpdatePhotoStatusHeight() =>
+        PhotoStatusScroll.MaxHeight = _gallery.PreviewPhoto is null ? 160 : Preview.ActualHeight < 220 ? 20 : 48;
 
     private void OpenPhotoSource(object sender, RoutedEventArgs e)
     {

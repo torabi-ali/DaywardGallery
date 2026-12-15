@@ -7,7 +7,6 @@
     <ContextMenu.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Light.xaml" />
                 <ResourceDictionary Source="WindowStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="InstalledVisibility" />
@@ -36,14 +35,13 @@
         <MenuItem Header="_About Dayward Gallery…" Command="{Binding About}" />
         <Separator Visibility="{Binding IsInstalled, Converter={StaticResource InstalledVisibility}}" />
         <MenuItem Header="{Binding UpdateMenuText}" Command="{Binding Update}"
-                  Visibility="{Binding IsInstalled, Converter={StaticResource InstalledVisibility}}" />
-        <MenuItem Header="_Uninstall Dayward Gallery…" Command="{Binding Uninstall}"
+                  ToolTip="Install available updates and restart Dayward Gallery."
                   Visibility="{Binding IsInstalled, Converter={StaticResource InstalledVisibility}}" />
     </MenuItem>
     <Separator />
     <MenuItem Header="E_xit" Command="{Binding Exit}">
         <MenuItem.Icon>
-            <TextBlock Style="{StaticResource ActionIcon}" Text="&#xE8BB;" />
+            <TextBlock Style="{StaticResource ActionIcon}" FontSize="12" Text="&#xE8BB;" />
         </MenuItem.Icon>
     </MenuItem>
 </ContextMenu>

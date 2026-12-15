@@ -12,8 +12,8 @@
 ## Build and run
 
 Build on Windows with the [.NET 10 SDK][dotnet-10], which the GitHub workflows also use.
-The framework-dependent build needs the .NET 10 Desktop Runtime. The SDK and the self-contained
-Windows release each include it.
+Debug and Release builds target Windows x64 and include the .NET 10 Desktop Runtime.
+The publish step bundles the app and runtime into one executable.
 
 ```powershell
 dotnet build .\DaywardGallery.slnx
@@ -25,8 +25,9 @@ settings, migrates SQLite, and applies the sign-in choice before WPF starts. `Ap
 the windows and tray. [Program](../src/Program.cs) · [App](../src/App.xaml.cs)
 
 Source builds run as **Dayward Gallery Dev** in both Debug and Release. The published single-file
-installer installs **Dayward Gallery**. Each app data folder can have one running instance. A
-duplicate launch exits quietly. Use the existing tray icon to reopen its gallery.
+installer installs **Dayward Gallery**. Each app data folder can have one running instance.
+Launching the executable again without arguments asks that instance to show the gallery.
+An automatic launch at sign-in leaves the gallery hidden.
 
 | App | App data folder | Default wallpaper folder |
 | --- | --- | --- |
@@ -34,8 +35,9 @@ duplicate launch exits quietly. Use the existing tray icon to reopen its gallery
 | Dayward Gallery Dev (Debug) | `DaywardGallery.Dev` beside `DaywardGallery.exe` | `%USERPROFILE%\Pictures\DaywardGallery Dev` |
 | Dayward Gallery Dev (Release) | `%LOCALAPPDATA%\DaywardGallery.Dev` | `%USERPROFILE%\Pictures\DaywardGallery Dev` |
 
-To reuse overrides from a Debug build that used `%LOCALAPPDATA%`, copy `appsettings.json` from
-`%LOCALAPPDATA%\DaywardGallery.Dev` into the new Debug data folder before launch.
+The Debug data folder is `src\bin\Debug\net10.0-windows\win-x64\DaywardGallery.Dev`.
+To reuse earlier settings, copy `appsettings.json` from the previous `DaywardGallery.Dev`
+folder under `net10.0-windows` or `%LOCALAPPDATA%` before the first launch.
 
 Use a test Windows profile to verify sign-in, installation, and changes to the desktop wallpaper.
 [Windows smoke checks](smoke-checks.md)
@@ -47,11 +49,15 @@ Use a test Windows profile to verify sign-in, installation, and changes to the d
 2. [WallpaperSetupWindow](../src/Settings/WallpaperSetupWindow.xaml.cs) sets its `DataContext`
    to the view model. The [XAML](../src/Settings/WallpaperSetupWindow.xaml) binds the folder
    field to `WallpaperFolder` and the Save button to `SaveCommand`.
-3. [WallpaperSetupViewModel](../src/Settings/WallpaperSetupViewModel.cs) uses `HasFolder` to
-   enable Save. When you select Save, the view model validates the folder and passes any
-   changed preferences to [SettingService](../src/Settings/SettingService.cs).
-4. If the save fails, property notifications update the feedback text. On success, the
-   window handles `CloseRequested` and closes.
+3. [WallpaperSetupViewModel](../src/Settings/WallpaperSetupViewModel.cs) keeps the text as typed.
+   For an edited path, `FolderSetting` trims surrounding whitespace and removes a pair of double
+   quotes from File Explorer. `HasFolder` disables **Save**, **Copy path**, and
+   **Open Windows Background settings** if the result is blank.
+4. On **Save**, the view model validates a new folder and creates it if necessary. It passes
+   changed preferences to [SettingService](../src/Settings/SettingService.cs). If the folder
+   changes, the callback in `ShowWallpaperSetup` starts a gallery refresh.
+5. The window shows `FolderError` below the path and `Status` above **Save** and **Cancel**.
+   After a successful save, the window handles `CloseRequested` and closes.
 
 ## Automated tests
 
@@ -61,12 +67,24 @@ Run the MSTest suite from the repository root on Windows.
 dotnet test .\DaywardGallery.slnx
 ```
 
+To run the same Release build and tests as GitHub Actions, use
+[`Test-Solution.ps1`](../scripts/Test-Solution.ps1) from PowerShell.
+The script builds once and runs the tests against that output. For Debug, add `-Configuration Debug`.
+
+```powershell
+.\scripts\Test-Solution.ps1
+```
+
 After package restore, the tests run offline with temporary settings files and SQLite databases.
 Mirror the source folder under `tests/`. Name each test file `<SourceFile>Tests.cs`, for example
 `tests/Settings/SettingServiceTests.cs`.
 
-- Wallpaper tests cover Bing's check schedule, download validation, local scans, paging, and file actions.
-- Settings tests cover defaults, JSON overrides, folder validation, the clipboard, and saving.
+- Wallpaper tests cover Bing checks, downloads, index changes, paging, selection, and file actions.
+  [WallpaperImageTests](../tests/Wallpapers/WallpaperImageTests.cs) checks thumbnail size,
+  frozen bitmaps, file access after decoding, and missing or damaged files.
+- Settings tests cover defaults, JSON overrides, quoted paths, validation, copying, and saving.
+- [TrayMenuTests](../tests/Presentation/TrayMenuTests.cs) checks the **Exit** row height and
+  the size and alignment of its icon at five display scales from 100% to 200%.
 - Update and installer tests cover release selection, download verification, and rollback.
 
 Use the [manual smoke checks](smoke-checks.md) for tray interaction, WPF bindings, registry and
@@ -76,12 +94,22 @@ shortcut changes, the desktop wallpaper, and the installed update process.
 
 1. Open the repository folder in VS Code on Windows. Install the recommended **C#** extension
    from Microsoft.
-2. Press **Ctrl+Shift+B** to build the solution in Debug mode.
+2. Press **Ctrl+Shift+B** to build the app and tests in Debug mode with full code analysis.
 3. Set a breakpoint in `Program.Main`. In **Run and Debug**, select **Debug DaywardGallery** and
-   press **F5**. VS Code builds only the app before it starts the debugger.
+   press **F5**. VS Code builds only the app. The SDK skips analyzers and nullable analysis
+   for this build. Compiler errors still stop the build.
 
-The build task uses `dotnet` from VS Code's environment. Run `dotnet --version` in its terminal
-to check which SDK it uses.
+Select **Tasks: Run Task** > **Test DaywardGallery (Release)** to run the same build and tests
+as GitHub Actions. The test and publish tasks use Windows PowerShell with `RemoteSigned` for
+the task process only.
+
+Run `dotnet --version` in the VS Code terminal to check which SDK it uses. This workspace sets
+`DOTNET_CLI_USE_MSBUILD_SERVER=0` in new Windows terminals to prevent named pipe access errors
+when C# Dev Kit reuses an MSBuild server. Close existing terminals and open a new one to apply it.
+
+If the build reports that `DaywardGallery.exe` or `DaywardGallery.dll` is in use, stop the
+debugger with **Shift+F5** or choose **Exit** from the **Dayward Gallery Dev** tray menu.
+Closing the gallery window keeps the app running.
 
 ### Hot Reload
 
@@ -116,9 +144,13 @@ These sRGB colors come from the 256 × 256 image in [logo.ico](../src/logo.ico).
 contrast across the gradient. The selected row uses the same gradient for its vertical marker.
 Keep the area around photos neutral.
 
-Load Fluent directly in each window so Windows can refresh the theme colors. Keep shared text
-and icon styles in [WindowStyles.xaml](../src/Presentation/WindowStyles.xaml).
-Use Fluent colors for hover, pressed and disabled states and for contrast themes.
+`ThemeMode="System"` in [App.xaml](../src/App.xaml) lets WPF follow the Windows app mode.
+[TrayIcon](../src/Infrastructure/Windows/TrayIcon.cs) creates a new menu each time it opens
+because a closed tray menu has no parent window to refresh its theme resources.
+The shared `DaywardActionButton` style uses the gradient outside contrast themes.
+Keep text and icon styles in
+[WindowStyles.xaml](../src/Presentation/WindowStyles.xaml). Use Fluent colors for hover,
+pressed, and disabled states and for contrast themes.
 
 ## Window layout
 
@@ -129,6 +161,13 @@ and About when you close them. These changes are independent of **Save** and **C
 Positions use WPF units relative to the monitor's work area. On startup, the app fits the window
 to that area. If the saved monitor is missing, it centers the window on the screen with the pointer.
 To reset the layout, exit the app and rename `window-layout.json`.
+
+The [gallery window](../src/Wallpapers/MainWindow.xaml.cs) stacks the list above the preview
+when the window is narrow or tall enough to show two full rows above the preview. In this
+layout, brief messages replace the heading while the toolbar stays available. Keep the access
+keys for **Show in folder** and **Photo source** active when only their icons fit.
+Use `ScrollableText` for read-only captions and messages that need keyboard focus only when
+the text overflows.
 
 ## Application settings
 
@@ -146,15 +185,33 @@ the file or move it to use the defaults, then select **Retry**.
 - `AutomaticUpdates` defaults to true, including for settings files from earlier releases.
   Clearing **Automatically update Dayward Gallery** in Settings cancels a background
   download on save. A manual check still installs an available update and restarts the app.
-- `InitialLoadingImageCount` defaults to 10 for missing, invalid, or non-positive values. The first
-  page is capped at 100. The list adds up to 10 photos at a time as you scroll or resize the window.
-  The header shows the total number of indexed photos in the folder.
+- `InitialLoadingImageCount` defaults to 10 for missing, invalid, or non-positive values. The app
+  caps this setting at 100 and can load more rows to fill the window or keep the selection.
+
+## Gallery scans and image loading
 
 The gallery scans the selected folder on startup, after folder changes, and every five minutes.
 Refresh from the gallery or tray, or press **Alt+R** to scan immediately. The scan lists JPEG,
-PNG, and BMP files directly in the folder. SQLite stores the file paths and modification times.
-A successful scan removes index entries for photos outside the current folder and for deleted
-photos. On startup, the gallery can show the selected folder's index while the first scan runs.
+PNG, and BMP files directly in the folder. On startup, the gallery can show the selected
+folder's SQLite index while the first scan runs.
+
+[WallpaperLibrary](../src/Wallpapers/WallpaperLibrary.cs) reads index rows without EF Core
+change tracking. It adds new paths and updates modification times in place, keeping each
+edited photo's ID. It removes missing paths and rows from other folders only after it reads
+the entire folder. A failed or canceled scan preserves the previous index.
+
+[MainViewModel](../src/Wallpapers/MainViewModel.cs) keeps the full list in modification order,
+newest first. The header counts all indexed photos. The bound list adds up to 10 rows as you
+approach its end. Typing in the list searches the loaded rows by `ImageInfo.DisplayName`.
+Refresh keeps the selected path in the same folder. If it disappears, the gallery selects the
+same row or the new last row. The window keeps the top row stable when it adds a page.
+
+[WallpaperImage](../src/Wallpapers/WallpaperImage.cs) decodes images off the UI thread.
+One full-size preview and two 152-pixel-wide thumbnails can decode at the same time.
+The control loads each bitmap into memory, freezes it for use on the UI thread, and closes
+the file. It ignores results from earlier requests when the selection changes, WPF reuses
+a row, or the gallery hides. A failed decode shows **Preview unavailable.** The gallery
+checks the selected file once per second while visible and reports a missing file separately.
 
 ## Bing downloads
 
@@ -185,12 +242,15 @@ or modification time loses its displayed details until the downloader verifies i
 
 ## Wallpaper setup
 
-Open **Settings** in the gallery or the tray menu. The window saves edits when you select
-**Save** or **Open Windows Background settings**. You can save app preferences while the
-current photo folder is offline. An unavailable new folder or a settings file error keeps
-the draft open and the active settings in use.
-If Windows rejects the startup choice after the app saves the file, the dialog reports the partial
-save so you can retry. **Copy path** copies the expanded folder path without saving the draft.
+Open **Settings** from the gallery or tray menu. **Copy path** expands environment variables
+and copies the full path without enclosing quotes. It leaves the draft unsaved and does not
+create the folder. **Open Windows Background settings** checks the folder and saves edits
+before opening Windows Settings. The app's Settings window stays open.
+
+**Save** lets you change preferences while the existing photo folder is offline. An unavailable
+new folder or a settings file error keeps the draft open and the active settings in use.
+If Windows rejects the startup choice after the app saves the file, the dialog reports the
+partial save so you can retry. Only the installed app enables sign-in and update controls.
 
 ## Logging
 
@@ -231,8 +291,8 @@ self-contained executable for 64-bit Windows. The same executable installs the a
 With automatic updates enabled, the installed app checks GitHub at startup and every 12 hours.
 The app retries a failed check or download after about an hour. Exit and uninstall can cancel
 a download. The app verifies the size, SHA-256 digest, and file version before it saves
-`DaywardGallery.pending` and its JSON
-manifest. The app discards incomplete or invalid downloads on startup.
+`DaywardGallery.pending` and `DaywardGallery.pending.json` in the installation folder.
+The app discards incomplete or invalid downloads on startup.
 
 After a manual or automatic download, the app checks the manifest against the release metadata
 and verifies the file again. If Settings has unsaved changes or the folder picker is open,
@@ -240,9 +300,8 @@ the app waits for Settings to close and repeats verification. If the app exits b
 restart, the next launch can apply a verified download when automatic updates are on.
 The app records the release digest before it starts `DaywardGallery-update.exe`. If it cannot
 save the digest, the app stays open. It waits for the helper to confirm startup before it exits.
-The helper waits for
-the app to exit, takes the installation lock, and checks the file against the manifest and
-the digest supplied by the parent. A hidden or minimized gallery restarts in the tray.
+The helper waits for the app to exit, takes the installation lock, and checks the file against
+the manifest and the digest from the parent. A hidden or minimized gallery restarts in the tray.
 
 An ordinary launch that finds a running app asks that instance to show the gallery. The request
 uses a same-user named pipe scoped to the Windows session and app data folder. A second sign-in
@@ -258,34 +317,54 @@ waits one hour before the next automatic check. Automatic checks and startup ski
 digest until the user retries manually or a different release replaces it. Successful startup
 of the new version clears the record.
 
-Windows Settings can ask the running app to show the uninstall dialog. A pending restart
-waits for the decision. Canceling the dialog keeps the update in progress. After confirmation,
-the maintenance helper waits for the parent to exit. It removes the startup entry, shortcut,
-and Installed apps entry before deleting the executable. If removal fails, it restores
-registration. Windows uses `cmd.exe` to remove the helper after it exits.
+### Uninstall from Windows
 
-These operations span files, the registry, and SQLite. A repair marker tells the next launch
+**Installed apps** and **Programs and Features** both run the registered executable with
+`--uninstall`. If the app is running,
+[GalleryActivation](../src/Infrastructure/Windows/GalleryActivation.cs) forwards the request
+to [AppMenuCommands.UninstallAsync](../src/Presentation/AppMenuCommands.cs).
+The tray menu has no uninstall action. With unsaved edits, the dialog offers **Return to Settings**.
+A pending restart waits for the decision. Canceling the dialog keeps the update in progress.
+
+After confirmation, the maintenance helper waits for the parent to exit. It removes the startup
+entry, shortcut, and Installed apps entry before deleting the executable. It keeps app data and
+photos. If removal fails, it restores registration. Windows uses `cmd.exe` to remove the helper
+after it exits.
+
+### Recovery
+
+Installation and updates span files, the registry, and SQLite. A repair marker tells the next launch
 to restore registration for the executable on disk after an interruption. If Start is missing,
 run the installer again. Rollback covers the executable and registration. Keep database and
 settings changes compatible with the previous release.
 
 ### Local publish
 
+In VS Code, select **Tasks: Run Task** > **Publish DaywardGallery (Windows x64)**. This task and
+GitHub Actions run [`Publish-Windows.ps1`](../scripts/Publish-Windows.ps1) to package the app and
+verify the installer metadata. To run it from the repository root, use PowerShell.
+
 ```powershell
-dotnet publish .\src\DaywardGallery.csproj -c Release -r win-x64 --self-contained `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded `
-    -o .\artifacts\windows
+.\scripts\Publish-Windows.ps1
 ```
+
+The publish settings in [DaywardGallery.csproj](../src/DaywardGallery.csproj) produce one
+self-contained Windows x64 installer at `artifacts\windows\DaywardGallery.exe`.
+Compression reduces download size but can increase packaging and startup time.
+
+C# Dev Kit's solution publish command runs `dotnet publish .\DaywardGallery.slnx` directly.
+It uses the same settings and skips the test project. Use the named VS Code task
+to also check the installer metadata.
 
 Run the published executable on a test Windows profile before you push the release tag. Follow the
 [installation and update checks](smoke-checks.md#installed-app).
 
-Run the command below to check the metadata shown in File Explorer under **Properties > Details**.
-File version uses four parts. Product version uses the three-part project version.
+To check the installer before you create a tag, replace `vX.Y.Z` with the planned tag.
+[`Test-Release.ps1`](../scripts/Test-Release.ps1) compares the tag with the project version.
+With `-InstallerPath`, it also checks the metadata shown in File Explorer under **Properties > Details**.
 
 ```powershell
-(Get-Item .\artifacts\windows\DaywardGallery.exe).VersionInfo |
-    Format-List FileDescription, ProductName, CompanyName, LegalCopyright, FileVersion, ProductVersion
+.\scripts\Test-Release.ps1 -Tag vX.Y.Z -InstallerPath .\artifacts\windows\DaywardGallery.exe
 ```
 
 When you change a bundled dependency or the Windows runtime, check the published files against
@@ -300,8 +379,18 @@ when they are opened, updated, or reopened. It also builds and tests every push 
 Pushing a new `vMAJOR.MINOR.PATCH` tag starts the [release workflow](../.github/workflows/release.yml).
 It builds, tests, and packages the tagged commit, then publishes the Windows installer on GitHub Releases.
 
-The README and updater use `torabi-ali/DaywardGallery`. The workflow reads notes from
-`docs/release-notes/X.Y.Z.md` in the tagged commit and checks the release title and notes before upload.
+The README and updater use `torabi-ali/DaywardGallery`. The publish job checks out the scripts
+and release notes from the tagged commit. Only the
+[`Publish-GitHubRelease.ps1`](../scripts/Publish-GitHubRelease.ps1) step receives `GH_TOKEN`.
+It uses PowerShell 7.4 or later and the GitHub CLI. The local build and verification scripts
+do not publish a release or require a token.
+
+Builds can run in parallel. GitHub queues publication jobs in the `stable-release` group.
+Each job fetches the full history and checks that the tag points to the checked-out commit
+and that the commit is on `origin/main`. Before changing a release, the job compares the
+three numeric version parts with all published stable tags. A newer stable release blocks
+an older candidate, including a retry of an old draft. Drafts and prereleases do not count.
+A retry can verify the same published version without setting it as latest again.
 
 The tag run checks the version, builds the solution, runs the tests, and packages the same
 Windows x64 executable as the local publish. It checks the published executable's product name,
@@ -335,7 +424,8 @@ to the repository you are testing. To test the in-app update, build the starting
 $repository = 'torabi-ali/DaywardGallery'
 $name = 'DaywardGallery.exe'
 $release = gh api "repos/$repository/releases/latest" | ConvertFrom-Json
-$release | Select-Object tag_name, draft, prerelease
+$release | Select-Object name, tag_name, draft, prerelease
+$release.body
 $release.assets | Select-Object name, size, digest
 gh release download $release.tag_name --repo $repository --pattern $name
 $file = Get-Item -LiteralPath $name
@@ -348,7 +438,8 @@ $file.Length
 Confirm that the latest release has the expected tag, that both `draft` and `prerelease` are
 false, and that the release has one installer named `DaywardGallery.exe`. Compare the displayed file
 version with the tag and compare the file length and SHA-256 digest with the asset fields.
-Check that the release has notes. Open the README **Windows x64 releases** link while signed out and
+Compare the title with `Dayward Gallery vX.Y.Z` and the notes with the tagged Markdown file.
+Open the README **Windows x64 releases** link while signed out and
 download the installer. Use a test Windows profile to check the install and in-app update
 with the [installed app smoke checks](smoke-checks.md#installed-app).
 

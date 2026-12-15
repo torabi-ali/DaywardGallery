@@ -31,7 +31,7 @@ public class WallpaperSetupViewModel : BaseViewModel
 
             _wallpaperFolder = value;
             RaisePropertyChanged(nameof(WallpaperFolder));
-            ShowFeedback();
+            ShowFeedback(folderError: HasFolder() ? null : "Enter a folder path or select Browse.");
             CommandManager.InvalidateRequerySuggested();
         }
     }
@@ -73,10 +73,22 @@ public class WallpaperSetupViewModel : BaseViewModel
         CancelCommand = new(() => CloseRequested?.Invoke());
     }
 
-    private bool HasFolder() => !string.IsNullOrWhiteSpace(WallpaperFolder);
+    private bool HasFolder() => !string.IsNullOrWhiteSpace(FolderSetting);
 
-    private string FolderSetting =>
-        WallpaperFolder == _savedSettings.BasePath ? WallpaperFolder : WallpaperFolder.Trim();
+    internal string FolderSetting
+    {
+        get
+        {
+            if (WallpaperFolder == _savedSettings.BasePath)
+            {
+                return WallpaperFolder;
+            }
+
+            // File Explorer's Copy as path command adds double quotes.
+            var path = WallpaperFolder.Trim();
+            return path is ['"', .., '"'] ? path[1..^1] : path;
+        }
+    }
 
     internal bool HasChanges => FolderSetting != _savedSettings.BasePath
         || RunOnStartup != _savedSettings.RunOnStartup || AutomaticUpdates != _savedSettings.AutomaticUpdates;
@@ -166,7 +178,7 @@ public class WallpaperSetupViewModel : BaseViewModel
         var path = Environment.ExpandEnvironmentVariables(folderSetting);
         if (!Path.IsPathFullyQualified(path))
         {
-            ShowFeedback(folderError: "Enter a full folder path or select a folder with Browse.");
+            ShowFeedback(folderError: "Enter a full folder path or select Browse.");
             return null;
         }
 

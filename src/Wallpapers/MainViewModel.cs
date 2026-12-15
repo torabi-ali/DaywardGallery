@@ -40,15 +40,17 @@ public class MainViewModel : BaseViewModel
     public RelayCommand CopyBingCopyrightCommand { get; }
 
     public string RefreshStatus { get; private set; } = "Scanning the wallpaper folder…";
-    public string? GalleryRefreshStatus => UnavailableFolder is { } path ? $"{RefreshStatus} {path}"
+    public string? GalleryRefreshStatus => UnavailableFolder is not null && TotalImageCount > 0 ? "Folder unavailable."
         : CanRetryRefresh || !_refreshSucceeded ? RefreshStatus
-        : _allImages.Count == 0 ? "Add photos to the wallpaper folder or choose another folder." : null;
+        : TotalImageCount == 0 ? "No photos in this folder" : null;
+    public string? FolderHint => UnavailableFolder ?? (CanChooseFolder
+        ? $"Add JPEG, PNG, or BMP files to this folder or choose another folder.\n{_loadedFolder}" : null);
 
     public string? UnavailableFolder { get; private set; }
     public bool CanRetryRefresh { get; private set; }
     public bool CanChooseFolder => UnavailableFolder is not null || _refreshSucceeded && _allImages.Count == 0;
     public string? PhotoStatus { get; private set; }
-    public string? PreviewPath => _selectedFileExists ? SelectedImage?.Path : null;
+    public ImageInfo? PreviewPhoto => _selectedFileExists ? SelectedImage : null;
 
     public Task Initialization { get; }
 
@@ -165,7 +167,7 @@ public class MainViewModel : BaseViewModel
         {
             RaisePropertyChanged(nameof(SelectedImage));
         }
-        RaisePropertyChanged(nameof(PreviewPath));
+        RaisePropertyChanged(nameof(PreviewPhoto));
         UpdatePhotoStatus(GetMissingFileStatus(), announce: !exists);
         CommandManager.InvalidateRequerySuggested();
     }
@@ -316,13 +318,16 @@ public class MainViewModel : BaseViewModel
         if (!_images.Select(image => (image.Path, image.ModifiedUtc, image.BingDetails))
             .SequenceEqual(visible.Select(image => (image.Path, image.ModifiedUtc, image.BingDetails))))
         {
+            var selectedIndex = sameFolder && SelectedImage is { } current ? _images.IndexOf(current) : 0;
             _images.Clear();
             foreach (var image in visible)
             {
                 _images.Add(image);
             }
 
-            SelectedImage = _images.FirstOrDefault(image => image.Path == selection) ?? _images.FirstOrDefault();
+            // If a file disappeared, stay at the same row or move to the new last row.
+            SelectedImage = _images.FirstOrDefault(image => image.Path == selection)
+                ?? _images.ElementAtOrDefault(selectedIndex) ?? _images.LastOrDefault();
         }
     }
 
@@ -378,7 +383,7 @@ public class MainViewModel : BaseViewModel
     }
 
     private string? GetMissingFileStatus() => SelectedImage is { } image && !_selectedFileExists
-        ? $"Wallpaper file unavailable. Select another image. {image.Path}"
+        ? $"Wallpaper file unavailable.\nSelect another photo or refresh.\n{image.Path}"
         : null;
 
     private void RunBingAction(Action action, string failureMessage)
@@ -415,6 +420,7 @@ public class MainViewModel : BaseViewModel
         UnavailableFolder = unavailableFolder;
         RaisePropertyChanged(nameof(RefreshStatus));
         RaisePropertyChanged(nameof(GalleryRefreshStatus));
+        RaisePropertyChanged(nameof(FolderHint));
         RaisePropertyChanged(nameof(CanRetryRefresh));
         RaisePropertyChanged(nameof(CanChooseFolder));
         RaisePropertyChanged(nameof(UnavailableFolder));

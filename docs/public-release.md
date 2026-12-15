@@ -1,17 +1,18 @@
 # Dayward Gallery public release review
 
-Reviewed on 6 December 2026.
+The original review dates from 6 December 2026.
 
 ## Name and icon
 
-Use **Dayward Gallery** and the purple landscape and amber sun icon in
+Use **Dayward Gallery** and the blue and teal landscape with an orange and yellow sun in
 [`src/logo.ico`](../src/logo.ico). The app saves Bing wallpapers and displays photos from the
 folder the user chooses.
 
 | Surface | Name and icon |
 | --- | --- |
 | File Explorer | The executable shows the landscape icon. **Properties > Details** shows **Dayward Gallery** as the product and file description and **Ali Torabi** as the company. |
-| Windows Installed apps and Start | Registration uses **Dayward Gallery** and the executable icon. |
+| Start | The **Dayward Gallery** shortcut uses the executable icon. |
+| Installed apps and Programs and Features | Both list **Dayward Gallery** and offer **Uninstall**. |
 | GitHub Releases | The release workflow uses the title **Dayward Gallery vX.Y.Z** and the asset name **DaywardGallery.exe**. |
 
 The name was checked with a web search. Trademark clearance in the intended release markets is
@@ -47,6 +48,10 @@ files and verify the prerequisite on a clean Windows profile.
 GitHub releases use unsigned Windows installers. The release workflow checks the executable
 metadata, asset size, and SHA-256 digest.
 [Release verification steps](development.md#verify-the-release)
+
+Use the [installed app checks](smoke-checks.md#installed-app) to verify removal from both
+Windows interfaces. Check that the installer can reuse the saved settings and photos after
+you reinstall the app.
 
 [runtime-files]: https://github.com/dotnet/core/blob/main/license-information-windows.md
 [runtime-terms]: https://dotnet.microsoft.com/en-us/dotnet_library_license.htm

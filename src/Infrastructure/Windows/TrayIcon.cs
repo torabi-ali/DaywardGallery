@@ -7,17 +7,16 @@ namespace DaywardGallery.Infrastructure.Windows;
 internal sealed class TrayIcon : IDisposable
 {
     private readonly Icon _icon;
-    private readonly TrayMenu _menu;
     private readonly NotifyIcon _notifyIcon;
     private readonly System.Windows.Forms.Timer _openTimer = new();
     private readonly AppMenuCommands _commands;
+    private TrayMenu? _menu;
 
     public TrayIcon(AppMenuCommands commands)
     {
         _commands = commands;
         _icon = (Environment.ProcessPath is { } path ? Icon.ExtractAssociatedIcon(path) : null)
             ?? (Icon)SystemIcons.Application.Clone();
-        _menu = new TrayMenu { DataContext = commands };
 
         _notifyIcon = new NotifyIcon
         {
@@ -41,7 +40,11 @@ internal sealed class TrayIcon : IDisposable
             else if (args.Button == MouseButtons.Right)
             {
                 _openTimer.Stop();
-                _menu.ShowAtCursor();
+                // A closed tray menu has no parent window to refresh its theme resources.
+                if (_menu?.IsOpen != true)
+                {
+                    _menu = new TrayMenu { DataContext = commands, IsOpen = true };
+                }
             }
         };
         _notifyIcon.MouseDoubleClick += (_, args) =>
@@ -75,7 +78,7 @@ internal sealed class TrayIcon : IDisposable
         _commands.PropertyChanged -= UpdateMenu;
         _openTimer.Dispose();
         _notifyIcon.Dispose();
-        _menu.IsOpen = false;
+        _menu?.IsOpen = false;
         _icon.Dispose();
     }
 }

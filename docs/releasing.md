@@ -45,20 +45,22 @@ in-app updater.
 1. Set `<Version>` in [DaywardGallery.csproj](../src/DaywardGallery.csproj). Write
    `docs/release-notes/X.Y.Z.md` for the same version. Use the actual diff to describe
    user-visible changes and any upgrade steps. Use the
-   [first release notes](release-notes/1.0.0.md) as a format example.
-2. Use the .NET 10 SDK. Run the following checks from the repository root.
+   [1.3.1 notes](release-notes/1.3.1.md) as a format example. Describe how to start the
+   upgrade from the previous version's menu. Check the README against the candidate and
+   keep earlier release notes specific to their tagged versions.
+2. Use the .NET 10 SDK. Replace `vX.Y.Z` with the selected tag. Run the same tag check,
+   Release build, and tests as GitHub Actions from the repository root.
 
    ```powershell
-   dotnet msbuild .\src\DaywardGallery.csproj -p:Configuration=Release -getProperty:Version
+   $tag = 'vX.Y.Z'
+   .\scripts\Test-Release.ps1 -Tag $tag
    dotnet build .\DaywardGallery.slnx
-   dotnet build .\DaywardGallery.slnx -c Release
-   dotnet test .\DaywardGallery.slnx -c Release --no-build
+   .\scripts\Test-Solution.ps1
    git diff --check
    ```
 
-3. Follow the [local publish steps](development.md#local-publish). Check that
-   `DaywardGallery.exe` has the selected product version, the matching file version
-   `X.Y.Z.0`, and the project metadata. Run the relevant
+3. Follow the [local publish steps](development.md#local-publish), including the
+   `Test-Release.ps1` check with `-InstallerPath`. Run the relevant
    [Windows smoke checks](smoke-checks.md) in a test profile and record any checks that
    still need that environment. Keep the installer and other build output out of Git.
 4. Review the release diff, including the notes and the changes since the baseline. Fix
@@ -78,6 +80,11 @@ in-app updater.
    checks run, and any checks still needed before publication.
 
 ## 3. Publish when requested
+
+Before the first push, check the repository's [tag rulesets](https://github.com/torabi-ali/DaywardGallery/settings/rules).
+For tags that match `v*`, restrict creation to authorized release maintainers. Use a separate
+ruleset to restrict updates and deletions without granting those maintainers a bypass.
+The tagged commit supplies the workflow, so its checks alone cannot control who can publish.
 
 1. Resolve the [public release review](public-release.md) requirements and complete the
    [installed app smoke checks](smoke-checks.md#installed-app) in a test profile before
@@ -105,5 +112,6 @@ in-app updater.
    with the verification results.
 5. Review the failed job and any existing draft or release before retrying. For a
    transient publication failure, rerun **Publish stable release** in the original run
-   to reuse its tested artifact. If a published asset or tagged code needs a fix, merge
+   to reuse its tested artifact. The job rejects commits outside `origin/main` and versions
+   older than a published stable release. If a published asset or tagged code needs a fix, merge
    the fix and use a new version and tag.

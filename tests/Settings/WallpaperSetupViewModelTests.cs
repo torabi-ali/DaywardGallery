@@ -261,17 +261,41 @@ public class WallpaperSetupViewModelTests
     }
 
     [TestMethod]
+    public void ExplorerQuotesAreRemovedBeforeCopyingAndSavingTheFolder()
+    {
+        using var workspace = new TestWorkspace();
+        var service = new SettingService(workspace.GetPath("appsettings.json"));
+        var settings = new ApplicationSettings { BasePath = workspace.DirectoryPath };
+        string? copied = null;
+        var setup = CreateSetup(service, settings, applyStartup: _ => { }, copyPath: path => copied = path);
+        var folder = workspace.GetPath("My photos");
+        setup.WallpaperFolder = $"  \"{folder}\"  ";
+
+        setup.CopyPathCommand.Execute(null);
+
+        Assert.AreEqual(folder, copied);
+        Assert.AreEqual(workspace.DirectoryPath, settings.BasePath);
+        setup.SaveCommand.Execute(null);
+        Assert.AreEqual(folder, service.LoadData().BasePath);
+        Assert.IsTrue(Directory.Exists(folder));
+    }
+
+    [TestMethod]
     public void BlankAndRelativeFolderDraftsCannotBeSaved()
     {
         var savedSettings = new ApplicationSettings { BasePath = "legacy-relative-path" };
         var viewModel = CreateSetup(new StubSettingService(), savedSettings);
         viewModel.WallpaperFolder = " ";
 
+        StringAssert.Contains(viewModel.FolderError, "Browse");
         Assert.IsFalse(viewModel.SaveCommand.CanExecute(null));
         Assert.IsFalse(viewModel.CopyPathCommand.CanExecute(null));
         Assert.IsFalse(viewModel.OpenBackgroundSettingsCommand.CanExecute(null));
 
+        viewModel.WallpaperFolder = "\"\"";
+        Assert.IsFalse(viewModel.SaveCommand.CanExecute(null));
         viewModel.WallpaperFolder = "new-relative-path";
+        Assert.IsNull(viewModel.FolderError);
         viewModel.SaveCommand.Execute(null);
 
         StringAssert.Contains(viewModel.FolderError, "Enter a full folder path");

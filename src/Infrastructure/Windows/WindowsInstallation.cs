@@ -309,7 +309,7 @@ internal sealed class WindowsInstallation : IDisposable
         {
             var install = new Forms.TaskDialogButton("&Install");
             var cancel = Forms.TaskDialogButton.Cancel;
-            var startup = new Forms.TaskDialogVerificationCheckBox("Start when I sign in") { Checked = true };
+            var startup = new Forms.TaskDialogVerificationCheckBox("&Start when I sign in") { Checked = true };
             var page = new Forms.TaskDialogPage
             {
                 Caption = ProductName,

@@ -1,7 +1,8 @@
 # DaywardGallery agent guide
 
 Dayward Gallery is a WPF application for downloading Bing wallpapers, browsing local photos,
-and setting up a Windows wallpaper or slideshow. `src/DaywardGallery.csproj` targets `net10.0-windows`.
+and setting up a Windows wallpaper or slideshow.
+`src/DaywardGallery.csproj` targets `net10.0-windows`.
 
 The project demonstrates WPF and MVVM in a working app. Keep the code easy to follow and
 preserve existing features when simplifying it. Keep layout and window interactions in the
@@ -10,11 +11,12 @@ See the [Settings example](docs/development.md#follow-a-wpf-command).
 
 | Folder | Where to work |
 | --- | --- |
-| `src/Wallpapers/` | Main window, view model, Bing downloader, and local wallpaper index. |
+| `src/Wallpapers/` | Gallery, image loading, Bing downloader, and local wallpaper index. |
 | `src/Settings/` | Settings window, view model, and application settings storage. |
-| `src/Presentation/` | Shared MVVM components and app menu commands. |
+| `src/Presentation/` | Shared MVVM components, styles, tray menu, About, and app commands. |
 | `src/Data/` | EF Core context and design-time factory, models, and migrations. |
 | `src/Infrastructure/Windows/` | Installation, updates, tray icon, registry, and native calls. |
+| `tests/` | MSTest coverage organized by source folder. |
 | `docs/` | Development guide, smoke checks, and release procedure. |
 
 `src/Program.cs` registers services, configures logging, loads settings, and applies SQLite migrations.
@@ -22,14 +24,32 @@ See the [Settings example](docs/development.md#follow-a-wpf-command).
 `src/Infrastructure/GlobalUsings.cs` contains the app's explicit global imports. The SDK supplies
 the implicit imports.
 
-- Start with a short, ordered checklist. Read the affected code, keep changes focused, and follow `.editorconfig` and the conventions in nearby files. Use file-scoped namespaces, four-space C# indentation, and braces on their own lines.
-- Record future work in [TASKS.md](TASKS.md). Update tickets as work progresses and move completed tickets to Done.
-- Reuse `BaseViewModel`, `RelayCommand`, and the existing XAML bindings. Use the WPF dispatcher to update bound collections from background work.
-- `WallpaperLibrary` indexes the files directly in the selected folder. It orders the gallery by file modification time and leaves source files in place. Preserve the SQLite index if a scan fails.
-- `SettingService` reads embedded defaults and saves overrides in the active app data folder. See the [app data paths and defaults](docs/development.md#application-settings). Update defaults when adding, renaming, or changing a setting.
-- Keep EF Core operations sequential when they share the singleton `ApplicationDbContext`. Add an EF Core migration in `src/Data/Migrations/` for schema changes.
-- Keep installed app data separate from the executable in `%LOCALAPPDATA%\DaywardGallery`.
-- Run `dotnet build .\DaywardGallery.slnx` from the repository root and follow the relevant [manual smoke checks](docs/smoke-checks.md). Review the final diff and report any checks you could not run. Keep generated build and installer output, databases, logs, and downloaded images out of commits.
+- Start with a short, ordered checklist. Read the affected code, keep changes focused, and
+  follow `.editorconfig` and the conventions in nearby files. Use file-scoped namespaces,
+  four-space C# indentation, and braces on their own lines.
+- Record future work in [TASKS.md](TASKS.md). Update tickets as work progresses and move
+  completed tickets to Done.
+- Reuse `BaseViewModel`, `RelayCommand`, and the existing XAML bindings. Use the WPF dispatcher
+  to update bound collections from background work.
+- `WallpaperLibrary` indexes files directly in the selected folder, newest modification first.
+  Leave source files in place. Keep unchanged rows out of EF Core change tracking and preserve
+  the SQLite index if a scan fails or is canceled.
+- `WallpaperImage` decodes previews and thumbnails off the UI thread. Keep stale results out
+  of recycled rows and the preview.
+  See [gallery scans and image loading](docs/development.md#gallery-scans-and-image-loading).
+- `SettingService` reads embedded defaults and saves overrides in the active app data folder.
+  See the [data paths](docs/development.md#build-and-run) and
+  [defaults](docs/development.md#application-settings). Update defaults when adding, renaming,
+  or changing a setting.
+- Keep EF Core operations sequential when they share the singleton `ApplicationDbContext`.
+  Add an EF Core migration in `src/Data/Migrations/` for schema changes.
+- Keep installed app data in `%LOCALAPPDATA%\DaywardGallery` and the executable in
+  `%LOCALAPPDATA%\Programs\DaywardGallery`.
+  See [Uninstall from Windows](docs/development.md#uninstall-from-windows).
+- Run `dotnet build .\DaywardGallery.slnx` and `dotnet test .\DaywardGallery.slnx --no-build`
+  from the repository root. Follow the relevant [manual smoke checks](docs/smoke-checks.md).
+  Review the final diff and report any checks you could not run. Keep generated build and
+  installer output, databases, logs, and downloaded images out of commits.
 
 When asked to **prepare the next release**, follow the [release procedure](docs/releasing.md).
 Prepare the version, release notes, verified commit, and local annotated tag. A request to

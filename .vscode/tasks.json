@@ -10,6 +10,8 @@
         "${workspaceFolder}/DaywardGallery.slnx",
         "--configuration",
         "Debug",
+        "--disable-build-servers",
+        "-maxcpucount:1",
         "-property:GenerateFullPaths=true"
       ],
       "options": {
@@ -22,15 +24,16 @@
       "problemMatcher": "$msCompile"
     },
     {
-      "label": "Build DaywardGallery app",
+      "label": "Publish DaywardGallery",
       "type": "process",
-      "command": "dotnet",
+      "command": "powershell.exe",
       "args": [
-        "build",
-        "${workspaceFolder}/src/DaywardGallery.csproj",
-        "--configuration",
-        "Debug",
-        "-property:GenerateFullPaths=true"
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "RemoteSigned",
+        "-File",
+        "${workspaceFolder}/scripts/Publish-Windows.ps1"
       ],
       "problemMatcher": "$msCompile"
     },

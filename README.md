@@ -14,6 +14,9 @@ to the code that saves your preferences.
 
 **[Windows x64 releases][download]** · [Report an issue][issues]
 
+See [what changed in version 1.3.2](docs/release-notes/1.3.2.md) for gallery improvements,
+changes to folder paths and uninstall options, and upgrade instructions.
+
 | At a glance | Details |
 | --- | --- |
 | **Platform** | Windows 11 (x64) |
@@ -24,25 +27,42 @@ to the code that saves your preferences.
 1. Open a release and download **DaywardGallery.exe** under **Assets**.
 2. Run the file and confirm installation for your Windows account. **Start when I sign in** is
    selected by default. Clear it to turn off automatic startup. The installer includes .NET.
-3. Use the default `Pictures\DaywardGallery` folder in your user folder. To use your own folder,
-   choose **Settings** (the gear icon), then **Browse…** and **Save**.
+3. Keep the default `Pictures\DaywardGallery` folder or open **Settings** (the gear icon).
+   Choose **Browse…** or paste a full path into **Wallpaper folder**, then select **Save**.
+   You can leave the quotation marks that File Explorer adds with **Copy as path**.
 4. Select a photo in the gallery and choose **Set as wallpaper** to apply it.
 
 ## Browse the gallery
 
-The gallery shows JPEG, PNG, and BMP files directly in the active folder, newest modification date
-first. The number beside **Wallpapers** includes all photos in the list. Scroll down or use the
-arrow keys to browse older photos. Select a photo to preview it and see its date.
-Choose **Show in folder** to select the file in File Explorer. Changing folders leaves existing
-photos in place. If the folder becomes unavailable, choose **Retry** or **Choose folder…**.
+The gallery lists JPEG, PNG, and BMP files directly in the selected folder, most recently
+modified first. Changing folders leaves your photos in place. The number beside **Wallpapers**
+counts all supported files in that folder, including photos the list has yet to load.
 
-You can resize or snap the gallery, Settings, and About windows. Each window remembers its size
-and position. If you disconnect its monitor, the window opens on an available screen.
+Scroll or use the arrow keys to load more photos. Select a photo to preview it and see its date.
+With the list in focus, type the start of a displayed name to select a loaded photo. Use the
+Bing title if the list shows one. Otherwise, use the filename.
+
+| Gallery shortcut | Action |
+| --- | --- |
+| **Alt+R** | Refresh the folder and check Bing |
+| **Alt+E** | Open Settings |
+| **Alt+S** | Set the selected photo as wallpaper |
+| **Alt+D** | Select the file in File Explorer (**Show in folder**) |
+| **Alt+P** | Open **Photo source** when available |
+
+Point to **Refresh wallpapers** to see the current status or the last check time.
+If you delete the selected file, refresh selects the photo at the same position or the last
+remaining photo. If the folder is empty, the gallery shows its path and the supported formats.
+If the folder becomes unavailable, reconnect it and choose **Retry**, or use **Choose folder…**.
+
+The gallery, Settings, and About follow the Windows app color mode. You can resize or snap
+each window. Each remembers its size and position. If you disconnect its monitor, the window
+opens on an available screen.
 
 ## Set up a Windows slideshow
 
 1. Choose **Settings** in the gallery or the tray menu.
-2. Select **Copy path** to copy the wallpaper folder path.
+2. Select **Copy path** to copy the full folder path without saving your edits.
 3. Choose **Open Windows Background settings**. The app saves your edits before opening Settings.
 4. In **Personalization > Background**, select **Slideshow**, choose the copied folder, and set
    how often Windows changes the picture. [Microsoft background settings guide][background]
@@ -91,22 +111,24 @@ Under **Other system tray icons**, turn on **Dayward Gallery**. [Microsoft taskb
 ## Update and uninstall
 
 Automatic updates are on by default. The installed app checks GitHub at startup and every 12 hours.
-It downloads and verifies new stable releases, then restarts automatically. A notification
-shows the new version. If you have unsaved changes in Settings, the app waits until you close
-Settings. If the gallery was hidden or minimized, it restarts in the tray. To turn off automatic updates,
-open **Settings…**, clear **Automatically update Dayward Gallery**, and select **Save**.
+It downloads and verifies new stable releases, then restarts automatically. If you have unsaved
+edits in Settings or the folder picker is open, the restart waits until you close Settings.
+If the gallery was hidden or minimized, it restarts in the tray. A message shows the new version.
 
-Open **Settings…** in the tray menu to see your version. Choose **More > Check for app updates**
-to check now. This also installs an available update and restarts the app, even when automatic
-updates are off. If an update fails, use **Check for app updates** to retry.
+Open **Settings > Startup and updates** to see your version. To turn off automatic updates,
+clear **Automatically update Dayward Gallery** and select **Save**. To check now or retry a
+failed update, select **Check for app updates** here or under **More** in the tray menu.
+**A manual check also installs an available update and restarts the app.**
 
-To remove the app, choose **More > Uninstall Dayward Gallery…** or use
-**Settings > Apps > Installed apps**. Confirm removal in Dayward Gallery. Your settings,
-image history, and photos stay on this PC.
+To remove the app, open **Windows Settings > Apps > Installed apps** or
+**Control Panel > Programs > Programs and Features**. Find **Dayward Gallery**, select
+**Uninstall**, and confirm removal. Your saved settings, image history, and photos stay on this PC.
+If you have unsaved edits, choose **Return to Settings** and select **Save** before removal.
 
 ## Support and development
 
-Choose **More > About Dayward Gallery…** from the tray menu to find your version and read the licenses.
+Choose **More > About Dayward Gallery…** from the tray menu to see your version.
+Use **Alt+A** for **App license** and **Alt+T** for **Third-party notices**.
 The installed app writes daily warning and error logs in `%LOCALAPPDATA%\DaywardGallery\Logs`.
 If the app cannot read its settings, choose **Open settings folder** in the startup dialog. Repair
 the file or move it to use the defaults, then choose **Retry**.

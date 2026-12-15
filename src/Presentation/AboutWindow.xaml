@@ -8,12 +8,11 @@
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <!-- Load Fluent directly in each window for live theme changes. -->
-                <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml" />
                 <ResourceDictionary Source="WindowStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="LicenseText" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                 <Setter Property="IsReadOnly" Value="True" />
+                <Setter Property="Padding" Value="10,8,16,8" />
                 <Setter Property="TextWrapping" Value="Wrap" />
                 <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
             </Style>
@@ -36,11 +35,11 @@
             <TextBlock x:Name="VersionLabel" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" />
         </StackPanel>
         <TabControl x:Name="LicenseTabs" Grid.Row="1" AutomationProperties.Name="Licenses">
-            <TabItem Header="App license">
+            <TabItem Header="_App license">
                 <TextBox x:Name="AppLicense" Style="{StaticResource LicenseText}"
                          AutomationProperties.Name="App license text" />
             </TabItem>
-            <TabItem Header="Third-party notices">
+            <TabItem Header="_Third-party notices">
                 <TextBox x:Name="ThirdPartyNotices" Style="{StaticResource LicenseText}"
                          AutomationProperties.Name="Third-party notices text" />
             </TabItem>

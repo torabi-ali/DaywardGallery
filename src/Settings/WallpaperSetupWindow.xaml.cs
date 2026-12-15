@@ -42,7 +42,7 @@ public partial class WallpaperSetupWindow : Window
     private void BrowseFolder(object sender, RoutedEventArgs e)
     {
         var picker = new OpenFolderDialog { Title = "Choose a wallpaper folder" };
-        var currentPath = Environment.ExpandEnvironmentVariables(ViewModel.WallpaperFolder.Trim());
+        var currentPath = Environment.ExpandEnvironmentVariables(ViewModel.FolderSetting);
         if (Directory.Exists(currentPath))
         {
             picker.InitialDirectory = Path.GetFullPath(currentPath);
@@ -71,12 +71,29 @@ public partial class WallpaperSetupWindow : Window
     {
         if (!string.IsNullOrEmpty(FolderFeedback.Text))
         {
-            FocusFolder();
+            if (!FolderPath.IsKeyboardFocused)
+            {
+                FocusFolder();
+            }
             Announce(FolderFeedback);
         }
     }
 
-    private void StatusUpdated(object sender, DataTransferEventArgs e) => Announce((TextBlock)sender);
+    private void StatusUpdated(object sender, DataTransferEventArgs e)
+    {
+        StatusScroll.ScrollToTop();
+        Announce((TextBlock)sender);
+    }
+
+    private void UpdateFeedbackChanged(object sender, DataTransferEventArgs e)
+    {
+        var status = (TextBlock)sender;
+        if (UpdateControls.IsKeyboardFocusWithin && !string.IsNullOrEmpty(status.Text))
+        {
+            status.BringIntoView();
+        }
+        Announce(status);
+    }
 
     private void Announce(TextBlock feedback)
     {

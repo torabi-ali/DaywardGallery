@@ -8,15 +8,8 @@
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <!-- Load Fluent directly in each window for live theme changes. -->
-                <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml" />
                 <ResourceDictionary Source="../Presentation/WindowStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="DaywardActionButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
-                <Style.Triggers>
-                    <StaticResource ResourceKey="DaywardActionColors" />
-                </Style.Triggers>
-            </Style>
             <Style x:Key="SettingsSection" TargetType="Border">
                 <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
@@ -44,14 +37,18 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="0,0,8,0">
                 <Label Target="{Binding ElementName=FolderPath}" Content="_Wallpaper folder"
                        Padding="0,0,0,8" FontSize="20" FontWeight="SemiBold" />
                 <TextBox x:Name="FolderPath" Text="{Binding WallpaperFolder, UpdateSourceTrigger=PropertyChanged}"
-                         AutomationProperties.Name="Wallpaper folder" />
+                         AutomationProperties.Name="Wallpaper folder"
+                         AutomationProperties.HelpText="{Binding FolderError}"
+                         ToolTip="{Binding WallpaperFolder}" />
                 <TextBlock x:Name="FolderFeedback" Style="{StaticResource SetupFeedback}"
+                           Foreground="{DynamicResource SystemFillColorCriticalBrush}"
                            Text="{Binding FolderError, TargetNullValue='', NotifyOnTargetUpdated=True}"
                            TargetUpdated="FolderFeedbackUpdated" />
                 <WrapPanel Margin="0,8,0,0">
@@ -68,13 +65,13 @@
                         </StackPanel>
                     </Button>
                 </WrapPanel>
-                <TextBlock Text="The gallery shows photos from this folder and saves new daily wallpapers here."
+                <TextBlock Text="The gallery shows photos in this folder and saves new Bing wallpapers here."
                            TextWrapping="Wrap" Style="{StaticResource SecondaryText}" Margin="0,4,0,4" />
 
                 <Border Style="{StaticResource SettingsSection}">
                     <StackPanel>
                         <TextBlock Text="Windows slideshow" FontSize="16" FontWeight="SemiBold" />
-                        <TextBlock Text="In Windows Background settings, select Slideshow and choose the folder above."
+                        <TextBlock Text="This saves your changes. In Windows, select Slideshow and choose this folder."
                                    TextWrapping="Wrap" Margin="0,4,0,10" Style="{StaticResource SecondaryText}" />
                         <Button Command="{Binding OpenBackgroundSettingsCommand}"
                                 AutomationProperties.Name="Open Windows Background settings"
@@ -94,7 +91,7 @@
                             <AccessText TextWrapping="Wrap">Automatically _update Dayward Gallery</AccessText>
                         </CheckBox>
                         <TextBlock x:Name="UpdateHelp"
-                                   Text="Updates install and restart the app automatically. Manual checks also install available updates."
+                                   Text="Manual checks also install updates. The app restarts after each update."
                                    Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="28,2,0,0" />
                         <StackPanel x:Name="UpdateControls" DataContext="{x:Null}" Margin="0,10,0,0">
                             <WrapPanel>
@@ -103,17 +100,19 @@
                                            Margin="12,0,0,0" VerticalAlignment="Center" />
                             </WrapPanel>
                             <TextBlock Text="{Binding UpdateStatus, TargetNullValue='', NotifyOnTargetUpdated=True}"
-                                       Style="{StaticResource SetupFeedback}" TargetUpdated="StatusUpdated" />
+                                       Style="{StaticResource SetupFeedback}" TargetUpdated="UpdateFeedbackChanged" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
-
-                <TextBlock Style="{StaticResource SetupFeedback}"
-                           Text="{Binding Status, TargetNullValue='', NotifyOnTargetUpdated=True}"
-                           TargetUpdated="StatusUpdated" />
             </StackPanel>
         </ScrollViewer>
-        <WrapPanel Grid.Row="1" HorizontalAlignment="Right" Margin="0,12,8,0">
+        <ScrollViewer x:Name="StatusScroll" Grid.Row="1" MaxHeight="76" Style="{StaticResource ScrollableText}"
+                      AutomationProperties.Name="Settings status">
+            <TextBlock Style="{StaticResource SetupFeedback}" Padding="0,0,12,0"
+                       Text="{Binding Status, TargetNullValue='', NotifyOnTargetUpdated=True}"
+                       TargetUpdated="StatusUpdated" />
+        </ScrollViewer>
+        <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,12,8,0">
             <Button Content="_Save" Command="{Binding SaveCommand}" IsDefault="True" MinWidth="80" Margin="0,0,8,0" />
             <Button Content="Ca_ncel" Command="{Binding CancelCommand}" MinWidth="80" />
         </WrapPanel>

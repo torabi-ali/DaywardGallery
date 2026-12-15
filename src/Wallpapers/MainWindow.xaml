@@ -9,16 +9,8 @@
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <!-- Load Fluent directly in each window for live theme changes. -->
-                <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml" />
                 <ResourceDictionary Source="../Presentation/WindowStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="DaywardActionButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
-                <Style.Triggers>
-                    <StaticResource ResourceKey="DaywardActionColors" />
-                </Style.Triggers>
-            </Style>
-            <wallpapers:WallpaperImageConverter x:Key="WallpaperImage" />
             <Style x:Key="GalleryStatusText" TargetType="TextBlock">
                 <Setter Property="TextWrapping" Value="Wrap" />
                 <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
@@ -81,7 +73,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid>
+        <Grid SizeChanged="GallerySizeChanged">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="LibraryColumn" Width="290" />
                 <ColumnDefinition x:Name="PreviewColumn" Width="*" />
@@ -92,36 +84,55 @@
             </Grid.RowDefinitions>
 
             <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <DockPanel DockPanel.Dock="Top">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button x:Name="RefreshButton" Style="{StaticResource ToolbarButton}"
-                                AutomationProperties.Name="Refresh wallpapers" ToolTip="Refresh wallpapers (Alt+R)">
+                                AutomationProperties.Name="Refresh wallpapers"
+                                AutomationProperties.AcceleratorKey="Alt+R"
+                                ToolTipService.ShowDuration="10000">
+                            <Button.ToolTip>
+                                <StackPanel>
+                                    <TextBlock Text="Refresh wallpapers (Alt+R)" />
+                                    <TextBlock Text="{Binding RefreshStatus}" Style="{StaticResource SecondaryText}" />
+                                </StackPanel>
+                            </Button.ToolTip>
                             <TextBlock Text="&#xE72C;" Style="{StaticResource ActionIcon}" />
                         </Button>
                         <Button x:Name="WallpaperSetupButton" Style="{StaticResource ToolbarButton}"
-                                AutomationProperties.Name="Settings" ToolTip="Settings (Alt+E)">
+                                AutomationProperties.Name="Settings" AutomationProperties.AcceleratorKey="Alt+E"
+                                ToolTip="Settings (Alt+E)">
                             <TextBlock Text="&#xE713;" Style="{StaticResource ActionIcon}" />
                         </Button>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel x:Name="LibraryHeading" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="LibraryLabel" Text="Wallpapers" Style="{StaticResource Heading}" />
                         <TextBlock Text="{Binding TotalImageCount}" Margin="8,0,0,0" VerticalAlignment="Center"
                                    Style="{StaticResource SecondaryText}" />
                     </StackPanel>
                 </DockPanel>
-                <TextBlock DockPanel.Dock="Bottom" Text="{Binding GalleryRefreshStatus}" Margin="0,6,0,0"
-                           TextAlignment="Center">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource GalleryStatusText}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Visibility, ElementName=RefreshFooter}" Value="Visible">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
+                <Grid DockPanel.Dock="Top" Height="6">
+                    <ProgressBar Height="2" VerticalAlignment="Center" IsIndeterminate="True"
+                                 AutomationProperties.Name="{Binding GalleryRefreshStatus}"
+                                 ToolTip="{Binding GalleryRefreshStatus}">
+                        <ProgressBar.Style>
+                            <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=RefreshFooter}"
+                                                 Value="Visible">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding GalleryRefreshStatus}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ProgressBar.Style>
+                    </ProgressBar>
+                </Grid>
                 <ListBox x:Name="PhotoList" ItemsSource="{Binding Images}" SelectedItem="{Binding SelectedImage}"
+                         IsTextSearchEnabled="True" TextSearch.TextPath="DisplayName"
+                         SelectionChanged="PhotoSelectionChanged"
+                         IsTabStop="{Binding HasItems, RelativeSource={RelativeSource Self}}"
                          AutomationProperties.Name="{Binding Text, ElementName=LibraryLabel}"
                          Background="Transparent" BorderThickness="0" Padding="0"
                          ScrollViewer.ScrollChanged="PhotoListScrollChanged"
@@ -149,17 +160,18 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Grid ToolTip="{Binding DisplayName}">
+                            <Grid ToolTip="{Binding DisplayName}" Margin="0,0,6,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="76" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Border Height="44" CornerRadius="4">
-                                    <Border.Background>
-                                        <ImageBrush Stretch="UniformToFill" ImageSource="{Binding Path,
-                                                    Converter={StaticResource WallpaperImage}, ConverterParameter=152}" />
-                                    </Border.Background>
-                                </Border>
+                                <Grid Height="44">
+                                    <Grid.Clip>
+                                        <RectangleGeometry Rect="0,0,76,44" RadiusX="4" RadiusY="4" />
+                                    </Grid.Clip>
+                                    <wallpapers:WallpaperImage Photo="{Binding}" DecodePixelWidth="152"
+                                                               Stretch="UniformToFill" />
+                                </Grid>
                                 <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Margin="0,2,0,0" FontSize="12" Style="{StaticResource SecondaryText}"
@@ -172,7 +184,7 @@
                 </ListBox>
             </DockPanel>
 
-            <Grid x:Name="Preview" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Top"
+            <Grid x:Name="Preview" Grid.Column="1" Margin="16,0,0,0"
                   SizeChanged="PreviewSizeChanged">
                 <Grid.Style>
                     <Style TargetType="Grid">
@@ -190,21 +202,17 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Border CornerRadius="8" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
-                    <Image x:Name="PreviewImage"
-                           Source="{Binding PreviewPath, Converter={StaticResource WallpaperImage}}"
-                           SizeChanged="PreviewImageSizeChanged" Stretch="Uniform"
-                           AutomationProperties.Name="{Binding SelectedImage.DisplayName}" />
+                    <wallpapers:WallpaperImage x:Name="PreviewImage" Photo="{Binding PreviewPhoto}"
+                                               SizeChanged="PreviewImageSizeChanged" Stretch="Uniform"
+                                               AutomationProperties.Name="{Binding SelectedImage.DisplayName}" />
                 </Border>
                 <TextBlock Text="Preview unavailable." HorizontalAlignment="Center" VerticalAlignment="Center">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Visibility" Value="Collapsed" />
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding Source, ElementName=PreviewImage}" Value="{x:Null}">
+                                <DataTrigger Binding="{Binding LoadFailed, ElementName=PreviewImage}" Value="True">
                                     <Setter Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding PreviewPath}" Value="{x:Null}">
-                                    <Setter Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -213,8 +221,8 @@
 
                 <ScrollViewer x:Name="Caption" Grid.Row="1" MaxHeight="128" Margin="0,10,0,0"
                               DataContext="{Binding SelectedImage}" DataContextChanged="CaptionImageChanged"
-                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel>
+                              Style="{StaticResource ScrollableText}" AutomationProperties.Name="Photo details">
+                    <StackPanel Margin="0,0,12,0">
                         <TextBlock x:Name="PhotoTitle" Text="{Binding DisplayName}" Style="{StaticResource Heading}" />
                         <TextBlock Text="{Binding BingDetails.Copyright}" TextWrapping="Wrap" Margin="0,3,0,0">
                             <TextBlock.Style>
@@ -237,6 +245,7 @@
 
                 <DockPanel x:Name="Actions" Grid.Row="2" Margin="0,12,0,0" LastChildFill="False">
                     <Button Command="{Binding SetWallpaperCommand}" AutomationProperties.Name="Set as wallpaper"
+                            ToolTip="Set as wallpaper (Alt+S)"
                             Style="{DynamicResource DaywardActionButton}" Margin="0,0,8,0">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE771;" Style="{StaticResource ActionIcon}" Margin="0,0,8,0" />
@@ -244,7 +253,7 @@
                         </StackPanel>
                     </Button>
                     <Button Command="{Binding ShowInFolderCommand}" AutomationProperties.Name="Show in folder"
-                            ToolTip="Show in folder" Margin="0,0,8,0">
+                            ToolTip="Show in folder (Alt+D)" Margin="0,0,8,0">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE8B7;" Style="{StaticResource ActionIcon}" />
                             <AccessText x:Name="FolderLabel" Text="Show in fol_der" Margin="8,0,0,0"
@@ -252,7 +261,7 @@
                         </StackPanel>
                     </Button>
                     <Button DockPanel.Dock="Right" AutomationProperties.Name="Photo source"
-                            Click="OpenPhotoSource" ToolTip="Photo source" HorizontalAlignment="Right">
+                            Click="OpenPhotoSource" ToolTip="Photo source (Alt+P)" HorizontalAlignment="Right">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                                 <Style.Triggers>
@@ -300,25 +309,34 @@
                         </StackPanel>
                     </Button>
                 </DockPanel>
-                <ScrollViewer x:Name="PhotoStatusScroll" Grid.Row="3" MaxHeight="48"
-                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer x:Name="PhotoStatusScroll" AutomationProperties.Name="Photo status">
                     <ScrollViewer.Style>
-                        <Style TargetType="ScrollViewer">
+                        <Style TargetType="ScrollViewer" BasedOn="{StaticResource ScrollableText}">
+                            <Setter Property="Grid.Row" Value="3" />
+                            <Setter Property="Margin" Value="0,6,0,0" />
                             <Style.Triggers>
+                                <DataTrigger Binding="{Binding PreviewPhoto}" Value="{x:Null}">
+                                    <Setter Property="Grid.Row" Value="0" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                    <Setter Property="Margin" Value="12,0,0,0" />
+                                </DataTrigger>
                                 <DataTrigger Binding="{Binding PhotoStatus}" Value="{x:Null}">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </ScrollViewer.Style>
-                    <TextBlock x:Name="PhotoFeedback" Text="{Binding PhotoStatus}" Style="{StaticResource GalleryStatusText}" />
+                    <TextBlock x:Name="PhotoFeedback" Text="{Binding PhotoStatus, NotifyOnTargetUpdated=True}"
+                               Margin="0,0,12,0" TargetUpdated="PhotoStatusChanged"
+                               ToolTip="{Binding PhotoStatus}" Style="{StaticResource GalleryStatusText}" />
                 </ScrollViewer>
             </Grid>
         </Grid>
 
-        <DockPanel x:Name="RefreshFooter" Margin="0,6,0,0">
+        <DockPanel x:Name="RefreshFooter">
             <DockPanel.Style>
                 <Style TargetType="DockPanel">
+                    <Setter Property="Margin" Value="0,6,0,0" />
                     <Setter Property="Grid.Row" Value="1" />
                     <Setter Property="Visibility" Value="Collapsed" />
                     <Style.Triggers>
@@ -330,6 +348,7 @@
                             <Setter Property="Grid.Row" Value="0" />
                             <Setter Property="VerticalAlignment" Value="Center" />
                             <Setter Property="HorizontalAlignment" Value="Center" />
+                            <Setter Property="Margin" Value="0,38,0,0" />
                             <Setter Property="MaxWidth" Value="560" />
                         </DataTrigger>
                     </Style.Triggers>
@@ -348,7 +367,8 @@
                         </Style.Triggers>
                     </Style>
                 </StackPanel.Style>
-                <Button Content="_Retry" Command="{Binding RetryRefreshCommand}" Margin="6,0,0,0">
+                <Button Content="Retry" Command="{Binding RetryRefreshCommand}" Margin="6,0,0,0"
+                        ToolTip="Retry (Alt+R)" AutomationProperties.AcceleratorKey="Alt+R">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                             <Style.Triggers>
@@ -371,12 +391,49 @@
                     </Button.Style>
                 </Button>
             </StackPanel>
-            <ScrollViewer x:Name="RefreshStatusScroll" MaxHeight="60"
-                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                          VerticalAlignment="Center">
-                <TextBlock x:Name="RefreshFeedback" Text="{Binding GalleryRefreshStatus}" TextAlignment="Center"
-                           ToolTip="{Binding GalleryRefreshStatus}"
-                           Style="{StaticResource GalleryStatusText}" />
+            <ScrollViewer x:Name="RefreshStatusScroll" VerticalAlignment="Center"
+                          AutomationProperties.Name="Refresh status">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer" BasedOn="{StaticResource ScrollableText}">
+                        <Setter Property="MaxHeight" Value="60" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding TotalImageCount}" Value="0">
+                                <Setter Property="MaxHeight" Value="240" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
+                <StackPanel>
+                    <TextBlock x:Name="RefreshFeedback" Text="{Binding GalleryRefreshStatus}" TextAlignment="Center"
+                               ToolTip="{Binding FolderHint}" AutomationProperties.HelpText="{Binding FolderHint}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource GalleryStatusText}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding TotalImageCount}" Value="0">
+                                        <Setter Property="FontSize" Value="18" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="{Binding FolderHint}" TextAlignment="Center"
+                               TextWrapping="Wrap" Margin="12,6,12,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding TotalImageCount}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
             </ScrollViewer>
         </DockPanel>
 

@@ -70,7 +70,7 @@ public partial class App : Application
         _ = GalleryActivation.ForCurrentProcess().ListenAsync(
             () => Dispatcher.BeginInvoke(() => ShowWindow(window)),
             _logger, _activationStop.Token,
-            () => Dispatcher.BeginInvoke(() => commands.Uninstall.Execute(null)));
+            () => Dispatcher.BeginInvoke(async () => await commands.UninstallAsync()));
         viewModel.AnnounceFeedback += feedback =>
         {
             if (feedback == GalleryFeedback.Refresh && !window.IsActive
