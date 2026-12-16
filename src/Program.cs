@@ -1,16 +1,11 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Net.Http;
 using System.Security;
 using DaywardGallery.Data;
+using DaywardGallery.Infrastructure;
 using DaywardGallery.Infrastructure.Windows;
 using DaywardGallery.Settings;
-using DaywardGallery.Wallpapers;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Serilog;
-using Serilog.Core;
-using Serilog.Formatting.Json;
 using Forms = System.Windows.Forms;
 
 namespace DaywardGallery;
@@ -31,16 +26,38 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            var title = WindowsInstallation.IsDevelopment
-                ? WindowsInstallation.DisplayName : $"{WindowsInstallation.ProductName} installation";
+            var title = StartupExtensions.IsSingleFile
+                ? $"{WindowsInstallation.ProductName} installation" : WindowsInstallation.DisplayName;
             MessageBox.Show(ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
             return 1;
         }
 
-        using var fileLogger = CreateFileLogger();
-        // Wallpaper work can still use the services when WPF exits.
-        var services = CreateServices(installation, fileLogger);
-        return RunApplication(services);
+        try
+        {
+            using var logger = StartupExtensions.CreateLogger(WindowsInstallation.LogDirectory,
+                StartupExtensions.EnvironmentName);
+            // Wallpaper work can still use the services when WPF exits.
+            ServiceProvider services;
+            try
+            {
+                services = StartupExtensions.CreateServices(installation, logger);
+            }
+            catch (Exception ex)
+            {
+                logger.Error(ex, "Could not configure application services.");
+                throw;
+            }
+            return RunApplication(services);
+        }
+        catch (Exception ex)
+        {
+            if (!installation.IsStartingUpdate)
+            {
+                MessageBox.Show(ex.GetBaseException().Message, WindowsInstallation.DisplayName,
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            return 1;
+        }
     }
 
     private static int RunApplication(IServiceProvider services)
@@ -52,16 +69,24 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += logUnhandledException;
         try
         {
+            logger.LogInformation("Starting {Application} {Version} in {EnvironmentName}.",
+                WindowsInstallation.DisplayName, WindowsInstallation.CurrentVersion,
+                StartupExtensions.EnvironmentName);
             if (!TryLoadSettings(services, logger, out var settings))
             {
                 return 1;
             }
+            logger.LogInformation("Loaded settings. Run on startup: {RunOnStartup}, automatic updates: {AutomaticUpdates}.",
+                settings.RunOnStartup, settings.AutomaticUpdates);
             if (services.GetRequiredService<WindowsInstallation>().TryApplyStagedUpdate(settings.AutomaticUpdates))
             {
+                logger.LogInformation("Started the staged update.");
                 return 0;
             }
 
+            logger.LogDebug("Applying SQLite migrations to {DatabasePath}.", WindowsInstallation.DatabasePath);
             services.GetRequiredService<ApplicationDbContext>().Database.Migrate();
+            logger.LogInformation("Wallpaper database ready.");
             try
             {
                 settings.ApplyStartup();
@@ -153,61 +178,6 @@ internal static class Program
         var retry = page.Buttons.Add("&Retry");
         page.Buttons.Add(exit);
         return Forms.TaskDialog.ShowDialog(page) == retry;
-    }
-
-    private static ServiceProvider CreateServices(WindowsInstallation installation, Logger fileLogger)
-    {
-        var services = new ServiceCollection();
-        var connectionString = new SqliteConnectionStringBuilder { DataSource = WindowsInstallation.DatabasePath };
-        services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString.ToString()),
-            ServiceLifetime.Singleton);
-
-        services.AddHttpClient<ReleaseUpdates>(client =>
-        {
-            client.DefaultRequestHeaders.UserAgent.ParseAdd($"DaywardGallery/{WindowsInstallation.CurrentVersion}");
-        });
-        services.AddHttpClient(BingDownloaderService.ClientName, client =>
-        {
-            client.BaseAddress = BingDownloaderService.BaseAddress;
-            client.Timeout = TimeSpan.FromSeconds(20);
-            client.MaxResponseContentBufferSize = 32 * 1024 * 1024;
-            client.DefaultRequestHeaders.UserAgent.ParseAdd($"DaywardGallery/{WindowsInstallation.CurrentVersion}");
-        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-        services.AddSingleton(provider => new BingDownloaderService(provider.GetRequiredService<IHttpClientFactory>(),
-            Path.Combine(WindowsInstallation.DataDirectory, "bing-wallpaper.json"),
-            provider.GetRequiredService<ILogger<BingDownloaderService>>(), TimeProvider.System, BingMarket.GetWindowsMarket,
-            provider.GetRequiredService<WallpaperLibrary>()));
-        services.AddSingleton(installation);
-
-        services.AddLogging(logging =>
-        {
-            logging.ClearProviders();
-            logging.AddSerilog(fileLogger);
-        });
-
-        services.AddSingleton<ISettingService>(_ => new SettingService(
-            WindowsInstallation.UserSettingsPath, WindowsInstallation.IsDevelopment,
-            WindowsInstallation.IsInstalled ? WindowsInstallation.HasStartupRegistration : null));
-        services.AddSingleton(provider => provider.GetRequiredService<ISettingService>().LoadData());
-
-        services.AddSingleton<WallpaperLibrary>();
-
-        return services.BuildServiceProvider();
-    }
-
-    private static Logger CreateFileLogger()
-    {
-        var logPath = Path.Combine(WindowsInstallation.LogDirectory, "DaywardGallery-.jsonl");
-        var assemblyVersion = typeof(Program).Assembly.GetName().Version
-            ?? throw new InvalidOperationException("The application assembly has no version.");
-
-        return new LoggerConfiguration()
-            .MinimumLevel.Warning()
-            .Enrich.WithProperty("service.name", WindowsInstallation.DisplayName)
-            .Enrich.WithProperty("service.version", assemblyVersion.ToString(3))
-            .WriteTo.File(new JsonFormatter(renderMessage: true), logPath, rollingInterval: RollingInterval.Day,
-                shared: true, fileSizeLimitBytes: null, retainedFileCountLimit: null)
-            .CreateLogger();
     }
 
     private static void LogUnexpectedError(ILogger<App> logger, Exception exception)

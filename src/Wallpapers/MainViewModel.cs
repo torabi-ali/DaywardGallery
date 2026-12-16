@@ -87,6 +87,7 @@ public class MainViewModel : BaseViewModel
         SetWallpaperCommand = new(async () => await RunFileActionAsync(path =>
         {
             setWallpaper(path);
+            _logger.LogInformation("Set the desktop wallpaper.");
             return Task.CompletedTask;
         }, "Could not set the wallpaper.", GalleryFeedback.WallpaperSet), () => _selectedFileExists);
         showInFolder ??= path => Task.Run(() => NativeMethods.ShowInFolder(path));
@@ -130,6 +131,11 @@ public class MainViewModel : BaseViewModel
         }
 
         _announceRefreshResult |= announceResult;
+        if (announceResult)
+        {
+            _logger.LogInformation("Requested a gallery refresh. Already running: {Refreshing}.",
+                !_refreshTask.IsCompleted);
+        }
         if (_refreshTask.IsCompleted)
         {
             _refreshTask = RefreshCoreAsync(_refreshCancellation.Token);
@@ -175,6 +181,7 @@ public class MainViewModel : BaseViewModel
     private async Task InitializeAsync(CancellationToken cancellationToken)
     {
         var folder = _settings.BasePath;
+        _logger.LogInformation("Loading the wallpaper gallery.");
         if (Path.IsPathFullyQualified(folder))
         {
             try
@@ -183,6 +190,7 @@ public class MainViewModel : BaseViewModel
                 if (folder == _settings.BasePath && !cancellationToken.IsCancellationRequested)
                 {
                     _dispatch(() => ApplyImages(folder, cached));
+                    _logger.LogDebug("Loaded {PhotoCount} cached photos.", cached.Count);
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -204,6 +212,8 @@ public class MainViewModel : BaseViewModel
         while (!cancellationToken.IsCancellationRequested)
         {
             var folder = _settings.BasePath;
+            var reportRefresh = !_refreshSucceeded || _loadedFolder != folder;
+            _logger.LogDebug("Scanning {WallpaperFolder}.", folder);
             _dispatch(() => UpdateRefreshStatus("Scanning the wallpaper folder…"));
 
             try
@@ -254,23 +264,30 @@ public class MainViewModel : BaseViewModel
                 }
 
                 var bingFailed = bingResult.HasFlag(BingDownloadResult.Failed);
-                _dispatch(() => FinishRefresh(bingFailed ? "Could not get the Bing wallpaper."
-                    : $"Last checked at {DateTime.Now:t}", canRetry: bingFailed, succeeded: true));
+                _dispatch(() =>
+                {
+                    var level = reportRefresh || _announceRefreshResult ? LogLevel.Information : LogLevel.Debug;
+                    _logger.Log(level, "Gallery refreshed with {PhotoCount} photos. Bing retry needed: {CanRetry}.",
+                        TotalImageCount, bingFailed);
+                    FinishRefresh(bingFailed ? "Could not get the Bing wallpaper."
+                        : $"Last checked at {DateTime.Now:t}", canRetry: bingFailed, succeeded: true);
+                });
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                _logger.LogDebug("Gallery refresh canceled.");
                 _dispatch(() => FinishRefresh("Refresh stopped."));
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Could not scan the wallpaper folder {WallpaperPath}. {FailureReason}",
+                _logger.LogError(ex, "Could not refresh the gallery for {WallpaperPath}. {FailureReason}",
                     folder, ex.GetBaseException().Message);
                 if (folder != _settings.BasePath)
                 {
                     continue;
                 }
 
-                string? unavailable = ex is IOException or UnauthorizedAccessException or ArgumentException
+                var unavailable = ex is IOException or UnauthorizedAccessException or ArgumentException
                     or NotSupportedException or SecurityException ? folder : null;
                 _dispatch(() =>
                 {

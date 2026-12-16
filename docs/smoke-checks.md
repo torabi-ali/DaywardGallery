@@ -6,8 +6,12 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
 
 ## Local gallery
 
-1. Run the Debug build. Check that the gallery and tray show **Dayward Gallery Dev** and that
-   `DaywardGallery.Dev` beside the executable contains the database and `Logs` folder.
+1. In a Windows test profile, unset `DOTNET_ENVIRONMENT` and run the Debug executable directly.
+   Check that **Dayward Gallery** starts without an installation prompt and logs Production
+   under `%LOCALAPPDATA%\DaywardGallery\Logs`. Exit and run with the **DaywardGallery** launch profile.
+   Check that the gallery and tray show **Dayward Gallery Dev** and that
+   `DaywardGallery.Dev` beside the executable contains the database. Check for the startup
+   message in today's log under `%LOCALAPPDATA%\DaywardGallery.Dev\Logs`.
 2. Open **Settings** (the gear icon). Choose a folder with more than 20 test photos in JPEG,
    PNG, and BMP formats. Include a text file and a photo in a subfolder. Save. After the Bing
    check, compare **Wallpapers** with the number of supported files directly in the folder.
@@ -115,7 +119,8 @@ hide the gallery while it loads, then reopen it. Check the selection and preview
    the icon in tray overflow. Confirm the same window opens and one process remains.
    Double-click the tray icon to hide the gallery. Double-click again to restore the same selection.
    Minimize the gallery and double-click to restore it. After each double-click, check that the
-   window stays in the expected state. Hide the gallery and check that a single click opens it.
+   window stays in the expected state. With the gallery visible, minimized, and hidden,
+   left-click the tray icon once. Wait two seconds and check that the window state does not change.
    Right-click the icon and check that **More** opens with the keyboard and mouse. Check the
    menu in light, dark, and high contrast modes. Press **Esc** or click outside to dismiss it.
    At 100%, 125%, 150%, 175%, and 200% scaling, compare **Exit** with the other rows. Check that

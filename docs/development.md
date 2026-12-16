@@ -20,24 +20,31 @@ dotnet build .\DaywardGallery.slnx
 dotnet run --project .\src\DaywardGallery.csproj
 ```
 
-`Program.Main` handles installation commands and configures services and logging. Startup loads
-settings, migrates SQLite, and applies the sign-in choice before WPF starts. `App.xaml.cs` manages
-the windows and tray. [Program](../src/Program.cs) · [App](../src/App.xaml.cs)
+[Program.Main](../src/Program.cs) handles installation commands and calls
+[StartupExtensions](../src/Infrastructure/StartupExtensions.cs) to configure Serilog and register services.
+Startup loads settings, migrates SQLite, and applies the sign-in choice before WPF starts.
+[App](../src/App.xaml.cs) manages the windows and tray.
 
-Source builds run as **Dayward Gallery Dev** in both Debug and Release. The published single-file
-installer installs **Dayward Gallery**. Each app data folder can have one running instance.
+The **DaywardGallery** launch profile runs **Dayward Gallery Dev** in Debug and Release.
+Without an environment setting, a source build runs **Dayward Gallery** and shares the
+installed app's settings, database, logs, and instance lock. It does not install itself.
+Only the published single-file executable can install the app. Each data folder allows one running instance.
 Launching the executable again without arguments asks that instance to show the gallery.
 An automatic launch at sign-in leaves the gallery hidden.
 
 | App | App data folder | Default wallpaper folder |
 | --- | --- | --- |
 | Dayward Gallery | `%LOCALAPPDATA%\DaywardGallery` | `%USERPROFILE%\Pictures\DaywardGallery` |
-| Dayward Gallery Dev (Debug) | `DaywardGallery.Dev` beside `DaywardGallery.exe` | `%USERPROFILE%\Pictures\DaywardGallery Dev` |
-| Dayward Gallery Dev (Release) | `%LOCALAPPDATA%\DaywardGallery.Dev` | `%USERPROFILE%\Pictures\DaywardGallery Dev` |
+| Dayward Gallery Dev (Debug) | `DaywardGallery.Dev` beside `DaywardGallery.exe` | `%USERPROFILE%\Pictures\DaywardGallery.Dev` |
+| Dayward Gallery Dev (Release) | `%LOCALAPPDATA%\DaywardGallery.Dev` | `%USERPROFILE%\Pictures\DaywardGallery.Dev` |
 
-The Debug data folder is `src\bin\Debug\net10.0-windows\win-x64\DaywardGallery.Dev`.
+The development profile's Debug data folder is `src\bin\Debug\DaywardGallery.Dev`.
 To reuse earlier settings, copy `appsettings.json` from the previous `DaywardGallery.Dev`
 folder under `net10.0-windows` or `%LOCALAPPDATA%` before the first launch.
+
+Earlier development builds used `%USERPROFILE%\Pictures\DaywardGallery Dev`.
+The app leaves those photos in place. If you have no saved folder choice, select the
+old folder in **Settings** to keep using it.
 
 Use a test Windows profile to verify sign-in, installation, and changes to the desktop wallpaper.
 [Windows smoke checks](smoke-checks.md)
@@ -96,16 +103,12 @@ shortcut changes, the desktop wallpaper, and the installed update process.
    from Microsoft.
 2. Press **Ctrl+Shift+B** to build the app and tests in Debug mode with full code analysis.
 3. Set a breakpoint in `Program.Main`. In **Run and Debug**, select **Debug DaywardGallery** and
-   press **F5**. VS Code builds only the app. The SDK skips analyzers and nullable analysis
-   for this build. Compiler errors still stop the build.
+   press **F5**. VS Code builds the solution and uses the **DaywardGallery** profile in
+   [launchSettings.json](../src/Properties/launchSettings.json), the same profile as `dotnet run`.
 
-Select **Tasks: Run Task** > **Test DaywardGallery (Release)** to run the same build and tests
-as GitHub Actions. The test and publish tasks use Windows PowerShell with `RemoteSigned` for
-the task process only.
-
-Run `dotnet --version` in the VS Code terminal to check which SDK it uses. This workspace sets
-`DOTNET_CLI_USE_MSBUILD_SERVER=0` in new Windows terminals to prevent named pipe access errors
-when C# Dev Kit reuses an MSBuild server. Close existing terminals and open a new one to apply it.
+Run `.\scripts\Test-Solution.ps1` in the PowerShell terminal for the Release build and tests.
+Run `dotnet --version` to check which SDK the terminal uses. The **Build DaywardGallery**
+task passes `--disable-build-servers` and `-maxcpucount:1` to MSBuild.
 
 If the build reports that `DaywardGallery.exe` or `DaywardGallery.dll` is in use, stop the
 debugger with **Shift+F5** or choose **Exit** from the **Dayward Gallery Dev** tray menu.
@@ -171,7 +174,16 @@ the text overflows.
 
 ## Application settings
 
-The build embeds `src/appsettings.json` and `src/appsettings.Development.json`. The Settings window
+The build embeds only `src/appsettings.json` and `src/appsettings.Development.json`
+as settings files. The first file supplies defaults for application settings and Serilog.
+The local launch profile sets `DOTNET_ENVIRONMENT=Development`. This selects separate
+data paths and applies development defaults over the base defaults.
+If the variable is missing or blank, the environment defaults to Production.
+Source builds accept Development and Production, ignoring case and surrounding spaces.
+Other values stop startup before the app locks a data folder.
+The published single-file app ignores this variable and uses the production paths and base defaults.
+
+The Settings window
 saves the `ApplicationSettings` section in the app data folder's `appsettings.json` and preserves
 other keys. These overrides take precedence over the embedded defaults. Restart after editing
 the file by hand. If startup reports a settings error, select **Open settings folder**. Repair
@@ -182,7 +194,7 @@ the file or move it to use the defaults, then select **Retry**.
   for new installs. Users can clear it during installation or later in **Settings…**.
   Upgrades keep the saved choice or use the existing Windows startup entry when the settings file
   has no choice saved.
-- `AutomaticUpdates` defaults to true, including for settings files from earlier releases.
+- `AutomaticUpdates` defaults to true in the base settings and false in the development settings.
   Clearing **Automatically update Dayward Gallery** in Settings cancels a background
   download on save. A manual check still installs an available update and restarts the app.
 - `InitialLoadingImageCount` defaults to 10 for missing, invalid, or non-positive values. The app
@@ -254,12 +266,26 @@ partial save so you can retry. Only the installed app enables sign-in and update
 
 ## Logging
 
-Serilog writes warnings and errors to `Logs\DaywardGallery-YYYYMMDD.jsonl` under the same app data
-folder as `DaywardGallery.db`. In Debug, both paths are under `DaywardGallery.Dev` beside the
-executable. The file rolls daily and each line contains one JSON record.
+Serilog writes `DaywardGallery_YYYYMMDD.log` to `%LOCALAPPDATA%\DaywardGallery\Logs` for the
+Production environment. Both Debug and Release development builds use `%LOCALAPPDATA%\DaywardGallery.Dev\Logs`.
+Serilog starts a new file each day or when the file reaches 100 MiB.
+It keeps the seven most recent text logs. This limit excludes older `.jsonl` logs, which
+remain in their original folders. Each entry includes the time, level, thread ID,
+source and message. Only the startup message includes the environment (`Development`
+or `Production`). Check for local paths before sharing a log.
 
-Use `RenderedMessage` to find the failed step and `Properties.SourceContext` to identify the
-component. Review exception text for local paths before sharing a log.
+The embedded `appsettings.json` sets the default level to `Information`.
+The [development settings](#application-settings) enable `Debug` for app code.
+Most Microsoft and System messages require `Warning` or higher.
+
+Use `Information` to follow startup, gallery changes, Bing checks, settings saves, updates and exit.
+`Debug` includes routine scans, skipped checks and download details. For individual Bing archive
+entries, set `Serilog.MinimumLevel.Override.DaywardGallery.Wallpapers.BingDownloaderService`
+to `Verbose` in the embedded development settings and rebuild. Use the full class name as one
+key under `Override`. Serilog writes these `Trace` events as `VRB`.
+
+Check `Warning` for recoverable problems such as an unavailable Bing service. Check `Error`
+for failed operations such as a gallery refresh or a settings save. Exceptions follow the message.
 
 ## SQLite migrations
 

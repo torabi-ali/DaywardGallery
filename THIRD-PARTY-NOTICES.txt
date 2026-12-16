@@ -44,7 +44,8 @@ https://github.com/mono/t4/blob/main/LICENSE
 
 Serilog and SQLitePCLRaw
 -----------------------
-Serilog, Serilog.Extensions.Logging, and Serilog.Sinks.File
+Serilog, Serilog.Enrichers.Thread, Serilog.Extensions.Logging,
+Serilog.Settings.Configuration, and Serilog.Sinks.File
 Copyright (c) Serilog Contributors
 https://github.com/serilog/serilog
 

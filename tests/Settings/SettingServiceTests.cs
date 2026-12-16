@@ -73,7 +73,8 @@ public class SettingServiceTests
         var defaults = service.LoadData();
         Assert.IsFalse(defaults.RunOnStartup);
         Assert.AreEqual(10, defaults.InitialLoadingImageCount);
-        Assert.AreEqual(Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\Pictures\DaywardGallery Dev"),
+        Assert.IsFalse(defaults.AutomaticUpdates);
+        Assert.AreEqual(Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\Pictures\DaywardGallery.Dev"),
             defaults.BasePath);
 
         defaults.BasePath = _workspace.GetPath("TestWallpapers");

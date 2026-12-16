@@ -5,10 +5,13 @@ using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using DaywardGallery.Data;
+using DaywardGallery.Infrastructure;
 using DaywardGallery.Settings;
 using DaywardGallery.Wallpapers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Serilog;
 
 namespace DaywardGallery.Tests.Wallpapers;
 
@@ -34,6 +37,31 @@ public class BingDownloaderServiceTests
     {
         _db.Dispose();
         _workspace.Dispose();
+    }
+
+    [TestMethod]
+    public async Task LogsBingChecksAtInformationAndIndividualEntriesOnlyAtTrace()
+    {
+        using var handler = new StubHttpMessageHandler(_ => Archive("20261206", available: false));
+        var path = _workspace.GetPath("bing.log");
+        using var logger = new LoggerConfiguration().MinimumLevel.Verbose()
+            .WriteTo.File(path, outputTemplate: "{Level:u3} {Message:lj}{NewLine}").CreateLogger();
+        using var factory = LoggerFactory.Create(builder => builder.ConfigureLogging(logger));
+        var service = new BingDownloaderService(new TestClientFactory(handler), StatePath,
+            factory.CreateLogger<BingDownloaderService>(), new TestClock(Start), () => "ja-JP",
+            new WallpaperLibrary(_db));
+        var folder = _workspace.GetPath("Wallpapers");
+        await CheckAsync(service, folder);
+        await CheckAsync(service, folder);
+
+        using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream);
+        var log = reader.ReadToEnd();
+        StringAssert.Contains(log, "INF Checking Bing wallpapers for ja-JP");
+        StringAssert.Contains(log, "VRB Bing entry");
+        StringAssert.Contains(log, "INF Bing check finished");
+        StringAssert.Contains(log, "DBG Skipped Bing check");
+        Assert.IsFalse(log.Contains(ImageUrl));
     }
 
     [TestMethod]

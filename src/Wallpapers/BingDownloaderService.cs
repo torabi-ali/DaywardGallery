@@ -41,10 +41,15 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
                 && (!backfillMetadata || previous.Failed && (sameMarket || previous.Market is null))
                 && now >= previous.CheckedAt && now - previous.CheckedAt < (previous.Failed ? RetryInterval : CheckInterval))
             {
+                logger.LogDebug("Skipped Bing check. Last check: {CheckedAt}, failed: {Failed}.",
+                    previous.CheckedAt, previous.Failed);
                 return previous.Failed ? BingDownloadResult.Failed : BingDownloadResult.Current;
             }
 
             var previousDate = previous?.LatestPublicationDate;
+            logger.LogInformation("Checking Bing wallpapers for {Market}. Manual check: {CheckNow}.", market, checkNow);
+            logger.LogDebug("Previous publication: {PreviousDate}. Backfill metadata: {BackfillMetadata}.",
+                previousDate, backfillMetadata);
             var (result, latestDate) = await DownloadAsync(folder, market, previousDate, backfillMetadata,
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
@@ -62,7 +67,14 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
                 logger.LogWarning(ex, "Could not save the Bing wallpaper check time. {FailureReason}", ex.Message);
             }
 
+            logger.LogInformation("Bing check finished. Result: {BingResult}, latest publication: {LatestDate}.",
+                result, latestDate);
             return result;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            logger.LogDebug("Bing check canceled.");
+            throw;
         }
         finally
         {
@@ -98,6 +110,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         {
             try
             {
+                logger.LogDebug("Requesting Bing archive page at offset {Offset}.", offset);
                 var archive = await client.GetFromJsonAsync<BingArchive>(
                     $"HPImageArchive.aspx?format=js&idx={offset}&n={ArchivePageSize}&mkt={Uri.EscapeDataString(market)}",
                     timeout.Token);
@@ -127,8 +140,11 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
                         }
 
                         var canDownload = newest || !reachedPrevious;
-                        result |= await DownloadImageAsync(client, folder, market, image, entry, dates, canDownload,
+                        var outcome = await DownloadImageAsync(client, folder, market, image, entry, dates, canDownload,
                             timeout.Token);
+                        result |= outcome;
+                        logger.LogTrace("Bing entry {WallpaperDate} at offset {Offset}, index {Index}: {Outcome}.",
+                            publishedOn, offset, index, outcome);
                     }
                     catch (HttpRequestException ex) when (!newest
                         && (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
@@ -225,6 +241,8 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
                 var publishedAt = publishedOn.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local).ToUniversalTime();
                 modifiedUtc = await WriteFileAsync(destination, photo.Bytes, overwrite: false, cancellationToken,
                     publishedAt);
+                logger.LogDebug("Saved Bing wallpaper for {WallpaperDate} ({ByteCount} bytes).",
+                    publishedOn, photo.Bytes.Length);
             }
             catch (IOException) when (File.Exists(destination))
             {

@@ -19,7 +19,8 @@ See the [Settings example](docs/development.md#follow-a-wpf-command).
 | `tests/` | MSTest coverage organized by source folder. |
 | `docs/` | Development guide, smoke checks, and release procedure. |
 
-`src/Program.cs` registers services, configures logging, loads settings, and applies SQLite migrations.
+`src/Program.cs` coordinates startup, loads settings, and applies SQLite migrations.
+`src/Infrastructure/StartupExtensions.cs` registers services and configures Serilog.
 `src/App.xaml.cs` manages the WPF windows and system tray.
 `src/Infrastructure/GlobalUsings.cs` contains the app's explicit global imports. The SDK supplies
 the implicit imports.

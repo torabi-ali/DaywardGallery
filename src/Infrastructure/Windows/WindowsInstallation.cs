@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using DaywardGallery.Settings;
@@ -43,22 +42,23 @@ internal sealed class WindowsInstallation : IDisposable
     internal Exception? UpdateFailure { get; private set; }
     internal bool IsStartingUpdate => _startupReady is not null && File.Exists(PreviousExecutable);
 
+    public static bool IsDevelopment => StartupExtensions.IsDevelopment;
+
+    private static readonly string LocalDataDirectory = Path.Combine(LocalAppData,
+        IsDevelopment ? DevelopmentDataName : InstallationId);
     public static string DataDirectory { get; } = GetDataDirectory();
     public static string DatabasePath => Path.Combine(DataDirectory, DatabaseName);
     public static string UserSettingsPath => Path.Combine(DataDirectory, "appsettings.json");
-    public static string LogDirectory => Path.Combine(DataDirectory, "Logs");
+    public static string LogDirectory => Path.Combine(LocalDataDirectory, "Logs");
     public static string DisplayName => IsDevelopment ? $"{ProductName} Dev" : ProductName;
     public static string PendingExecutable { get; } = Path.Combine(InstallDirectory, "DaywardGallery.pending");
     public static Version CurrentVersion { get; } = ReadVersion(ProcessPath);
-    public static bool IsInstalled => !IsDevelopment && IsRunningFrom(InstalledExecutable);
+    public static bool IsInstalled => StartupExtensions.IsSingleFile && IsRunningFrom(InstalledExecutable);
 
     internal static bool HasStartupRegistration() => NativeMethods.HasStartupRegistration(InstalledExecutable);
 
     private static string ProcessPath => Environment.ProcessPath
         ?? throw new InvalidOperationException("The app executable path is unavailable.");
-
-    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = "An empty location identifies the release bundle.")]
-    public static bool IsDevelopment => !string.IsNullOrEmpty(Assembly.GetExecutingAssembly().Location);
 
     private static string GetDataDirectory()
     {
@@ -68,13 +68,15 @@ internal sealed class WindowsInstallation : IDisposable
             return Path.Combine(AppContext.BaseDirectory, DevelopmentDataName);
         }
 #endif
-        return Path.Combine(LocalAppData, IsDevelopment ? DevelopmentDataName : InstallationId);
+        return LocalDataDirectory;
     }
 
     public bool StartApplication(string[] arguments)
     {
-        if (IsDevelopment)
+        // A source build needs its adjacent files and cannot install itself by copying the executable.
+        if (!StartupExtensions.IsSingleFile)
         {
+            StartupExtensions.ValidateEnvironment(StartupExtensions.EnvironmentName);
             _applicationLock = AcquireApplicationLock(arguments);
             return _applicationLock is not null;
         }

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DaywardGallery.Wallpapers;
 
-public sealed class WallpaperLibrary(ApplicationDbContext dbContext)
+public sealed class WallpaperLibrary(ApplicationDbContext dbContext, ILogger<WallpaperLibrary>? logger = null)
 {
     private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -73,7 +73,12 @@ public sealed class WallpaperLibrary(ApplicationDbContext dbContext)
             // Only remove missing entries after the entire directory was read successfully.
             cancellationToken.ThrowIfCancellationRequested();
             dbContext.Images.RemoveRange(remaining.Values);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            var changes = await dbContext.SaveChangesAsync(cancellationToken);
+            if (changes > 0)
+            {
+                logger?.LogInformation("Updated {ChangeCount} index entries. The gallery contains {PhotoCount} photos.",
+                    changes, current.Count);
+            }
         }
         finally
         {

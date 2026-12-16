@@ -14,8 +14,8 @@ to the code that saves your preferences.
 
 **[Windows x64 releases][download]** · [Report an issue][issues]
 
-See [what changed in version 1.3.2](docs/release-notes/1.3.2.md) for gallery improvements,
-changes to folder paths and uninstall options, and upgrade instructions.
+See [what changed in version 1.3.3](docs/release-notes/1.3.3.md) for changes to tray clicks,
+diagnostic logs, and upgrade instructions.
 
 | At a glance | Details |
 | --- | --- |
@@ -93,7 +93,7 @@ Dayward Gallery is an independent app and is not affiliated with or endorsed by 
 
 ## Use the system tray
 
-Start the app from the Start menu or click its tray icon once to open the gallery.
+Start the app from the Start menu. A single left-click on the tray icon does nothing.
 Double-click the tray icon to hide the gallery or restore it if it is hidden or minimized.
 The title bar **X** and **Hide to tray** keep the app running.
 Right-click the icon to open the tray menu. Choose **More > Open wallpapers folder** to browse
@@ -129,7 +129,8 @@ If you have unsaved edits, choose **Return to Settings** and select **Save** bef
 
 Choose **More > About Dayward Gallery…** from the tray menu to see your version.
 Use **Alt+A** for **App license** and **Alt+T** for **Third-party notices**.
-The installed app writes daily warning and error logs in `%LOCALAPPDATA%\DaywardGallery\Logs`.
+The installed app keeps up to seven text log files in `%LOCALAPPDATA%\DaywardGallery\Logs`.
+Older `.jsonl` logs remain in the folder until you remove them.
 If the app cannot read its settings, choose **Open settings folder** in the startup dialog. Repair
 the file or move it to use the defaults, then choose **Retry**.
 

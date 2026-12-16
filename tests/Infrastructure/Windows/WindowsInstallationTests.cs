@@ -15,16 +15,25 @@ public class WindowsInstallationTests
     public void DeleteTemporaryDirectory() => _workspace.Dispose();
 
     [TestMethod]
-    public void SourceBuildStoresDatabaseAndLogsInTheSameDataDirectory()
+    public void SourceBuildUsesTheCurrentEnvironmentWithoutInstalling()
     {
+        var development = string.Equals(Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")?.Trim(),
+            "Development", StringComparison.OrdinalIgnoreCase);
+        Assert.AreEqual(development, WindowsInstallation.IsDevelopment);
+        Assert.IsFalse(WindowsInstallation.IsInstalled);
+        Assert.AreEqual(development ? "Dayward Gallery Dev" : "Dayward Gallery", WindowsInstallation.DisplayName);
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var folder = development ? "DaywardGallery.Dev" : "DaywardGallery";
+        Assert.AreEqual(Path.Combine(localAppData, folder, "Logs"), WindowsInstallation.LogDirectory);
+        var expected = Path.Combine(localAppData, folder);
 #if DEBUG
-        var basePath = AppContext.BaseDirectory;
-#else
-        var basePath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (development)
+        {
+            expected = Path.Combine(AppContext.BaseDirectory, folder);
+        }
 #endif
-        var expected = Path.Combine(basePath, "DaywardGallery.Dev");
+        Assert.AreEqual(Path.Combine(expected, "appsettings.json"), WindowsInstallation.UserSettingsPath);
         Assert.AreEqual(Path.Combine(expected, "DaywardGallery.db"), WindowsInstallation.DatabasePath);
-        Assert.AreEqual(Path.Combine(expected, "Logs"), WindowsInstallation.LogDirectory);
     }
 
     [TestMethod]
@@ -233,7 +242,7 @@ public class WindowsInstallationTests
         File.WriteAllText(Pending, "new");
         var registrations = new List<string>();
         var failure = new InvalidOperationException("Launch failed.");
-        Task releaseFile = Task.CompletedTask;
+        var releaseFile = Task.CompletedTask;
 
         try
         {

@@ -12,7 +12,7 @@ public class UninstallPromptTests
     {
         var prompt = new UninstallPrompt();
         using var update = new CancellationTokenSource();
-        Task restartWait = Task.CompletedTask;
+        var restartWait = Task.CompletedTask;
 
         var result = prompt.Show(() =>
         {
@@ -38,7 +38,7 @@ public class UninstallPromptTests
     {
         var prompt = new UninstallPrompt();
         Task? restartWait = null;
-        Assert.ThrowsExactly<InvalidOperationException>(() => prompt.Show(() =>
+        _ = Assert.ThrowsExactly<InvalidOperationException>(() => prompt.Show(() =>
         {
             restartWait = prompt.Closed;
             throw new InvalidOperationException("Dialog failed.");

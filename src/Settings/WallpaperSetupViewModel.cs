@@ -223,13 +223,16 @@ public class WallpaperSetupViewModel : BaseViewModel
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
                 or ArgumentException or SecurityException)
             {
-                _logger.LogWarning(ex, "Could not save appsettings.json. {FailureReason}",
+                _logger.LogError(ex, "Could not save appsettings.json. {FailureReason}",
                     ex.GetBaseException().Message);
                 ShowFeedback($"Could not save settings. {ex.GetBaseException().Message}");
                 return false;
             }
 
             var folderChanged = _savedSettings.BasePath != folderPath;
+            _logger.LogInformation(
+                "Saved settings. Folder changed: {FolderChanged}, startup: {RunOnStartup}, updates: {AutomaticUpdates}.",
+                folderChanged, settings.RunOnStartup, settings.AutomaticUpdates);
             _savedSettings.BasePath = folderPath;
             _savedSettings.RunOnStartup = settings.RunOnStartup;
             if (_savedSettings.AutomaticUpdates != settings.AutomaticUpdates)
@@ -247,6 +250,7 @@ public class WallpaperSetupViewModel : BaseViewModel
         try
         {
             _applyStartup(_savedSettings);
+            _logger.LogDebug("Applied the Windows startup choice.");
             _startupNeedsRetry = false;
             return true;
         }

@@ -18,13 +18,11 @@ internal sealed class AppMenuCommands : BaseViewModel
     private DateTimeOffset _nextCheck;
     private bool _automaticUpdates;
     private bool _backgroundCheck;
-    private string? _updateResult;
     private CancellationTokenSource? _download;
     private Task _checkTask = Task.CompletedTask;
     private readonly UninstallPrompt _uninstallPrompt = new();
     private bool _exiting;
 
-    public RelayCommand Open { get; }
     public RelayCommand ToggleGallery { get; }
     public RelayCommand Refresh { get; }
     public RelayCommand OpenFolder { get; }
@@ -37,14 +35,17 @@ internal sealed class AppMenuCommands : BaseViewModel
     public bool IsInstalled => WindowsInstallation.IsInstalled;
     public Version InstalledVersion => WindowsInstallation.CurrentVersion;
     public string UpdateMenuText => "Chec_k for app updates";
-    public string? UpdateStatus => _maintenanceStage switch
+    public string? UpdateStatus
     {
-        MaintenanceStage.Checking => "Checking for app updates…",
-        MaintenanceStage.Downloading => "Downloading app update…",
-        MaintenanceStage.Verifying => "Verifying the downloaded update…",
-        MaintenanceStage.Restarting => "Preparing to restart…",
-        _ => _updateResult
-    };
+        get => _maintenanceStage switch
+        {
+            MaintenanceStage.Checking => "Checking for app updates…",
+            MaintenanceStage.Downloading => "Downloading app update…",
+            MaintenanceStage.Verifying => "Verifying the downloaded update…",
+            MaintenanceStage.Restarting => "Preparing to restart…",
+            _ => field
+        }; private set;
+    }
     public string Status => _uninstallPrompt.IsOpen ? "Confirm uninstall" : _maintenanceStage switch
     {
         MaintenanceStage.Uninstalling => "Preparing to uninstall…",
@@ -65,7 +66,6 @@ internal sealed class AppMenuCommands : BaseViewModel
         _createUpdater = createUpdater;
         _window = window;
         _gallery = gallery;
-        Open = new(() => app.ShowWindow(window));
         ToggleGallery = new(() =>
         {
             if (GalleryShown)
@@ -155,6 +155,7 @@ internal sealed class AppMenuCommands : BaseViewModel
             if (_uninstallPrompt.Show(ConfirmUninstall, () => _download?.Cancel()))
             {
                 SetMaintenanceStage(MaintenanceStage.Uninstalling);
+                _logger.LogInformation("Uninstall confirmed. Preparing to exit.");
                 await ExitAsync(WindowsInstallation.StartUninstall);
             }
         }
@@ -172,6 +173,7 @@ internal sealed class AppMenuCommands : BaseViewModel
     private void SetMaintenanceStage(MaintenanceStage? stage)
     {
         _maintenanceStage = stage;
+        _logger.LogDebug("Maintenance stage changed to {Stage}.", stage);
         RaisePropertyChanged(nameof(Status));
         RaisePropertyChanged(nameof(UpdateStatus));
         CommandManager.InvalidateRequerySuggested();
@@ -211,6 +213,8 @@ internal sealed class AppMenuCommands : BaseViewModel
         {
             _app.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault()?.Close();
             var startHidden = !GalleryShown;
+            _logger.LogInformation("Restarting to install version {Version}. Start hidden: {StartHidden}.",
+                update.Version, startHidden);
             ReportUpdate($"Restarting Dayward Gallery to install {update.Version}.");
             await ExitAsync(() => _installation.ApplyUpdate(update, startHidden));
         }
@@ -231,8 +235,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         using var download = new CancellationTokenSource();
         _download = download;
         _backgroundCheck = automatic;
-        _updateResult = null;
+        UpdateStatus = null;
         SetMaintenanceStage(MaintenanceStage.Checking);
+        _logger.LogInformation("Checking for app updates. Automatic: {Automatic}.", automatic);
         try
         {
             var update = await CheckForUpdatesAsync(automatic, download.Token);
@@ -245,7 +250,8 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
         catch (OperationCanceledException) when (download.IsCancellationRequested)
         {
-            _updateResult = "Update canceled.";
+            UpdateStatus = "Update canceled.";
+            _logger.LogInformation("Update canceled during {Stage}.", _maintenanceStage);
             if (automatic && !_automaticUpdates)
             {
                 WindowsInstallation.ClearStagedUpdate();
@@ -264,7 +270,7 @@ internal sealed class AppMenuCommands : BaseViewModel
             }
             else if (automatic && _maintenanceStage == MaintenanceStage.Checking)
             {
-                _updateResult = message + " Dayward Gallery will try again later.";
+                UpdateStatus = message + " Dayward Gallery will try again later.";
             }
             else
             {
@@ -300,6 +306,7 @@ internal sealed class AppMenuCommands : BaseViewModel
 
             ReportUpdate($"Update {update.Version} is ready. Dayward Gallery will restart when you close Settings.");
             SetMaintenanceStage(MaintenanceStage.WaitingForSettings);
+            _logger.LogInformation("Verified update {Version}. Waiting for Settings to close.", update.Version);
             await setup.WaitForCloseAsync(cancellationToken);
         }
     }
@@ -309,6 +316,12 @@ internal sealed class AppMenuCommands : BaseViewModel
         var updater = _createUpdater();
         var check = await updater.CheckAsync(InstalledVersion, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+        _logger.LogInformation("Checked releases. Installed: {InstalledVersion}, latest: {LatestVersion}.",
+            InstalledVersion, check.LatestVersion);
+        if (check.LatestVersion > InstalledVersion && check.Update is null)
+        {
+            _logger.LogWarning("No installer available for version {Version}.", check.LatestVersion);
+        }
         if (automatic && check.Update is null)
         {
             return null;
@@ -331,10 +344,12 @@ internal sealed class AppMenuCommands : BaseViewModel
 
         if (automatic && WindowsInstallation.FailedPreviously(update))
         {
+            _logger.LogWarning("Skipping update {Version} because it failed previously.", update.Version);
             return null;
         }
 
         SetMaintenanceStage(MaintenanceStage.Downloading);
+        _logger.LogInformation("Downloading version {Version}.", update.Version);
         ReportUpdate($"Downloading Dayward Gallery {update.Version}. The app will restart automatically.");
         await updater.DownloadAsync(update, WindowsInstallation.PendingExecutable, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
@@ -343,7 +358,7 @@ internal sealed class AppMenuCommands : BaseViewModel
 
     private void ReportUpdate(string message, bool warning = false)
     {
-        _updateResult = message;
+        UpdateStatus = message;
         _app.ShowNotification(message, warning);
     }
 

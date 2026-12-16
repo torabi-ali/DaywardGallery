@@ -6,6 +6,8 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build DaywardGallery",
+      "launchSettingsFilePath": "${workspaceFolder}/src/Properties/launchSettings.json",
+      "launchSettingsProfile": "DaywardGallery",
       "program": "${workspaceFolder}/src/bin/Debug/DaywardGallery.exe",
       "cwd": "${workspaceFolder}/src/bin/Debug/",
       "console": "internalConsole"

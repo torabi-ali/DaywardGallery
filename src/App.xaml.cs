@@ -94,6 +94,8 @@ public partial class App : Application
         }
         var updated = installation.IsStartingUpdate;
         installation.ConfirmStartup();
+        _logger.LogInformation("Startup complete. Gallery visible: {GalleryVisible}, updated: {Updated}.",
+            window.IsVisible, updated);
         if (updated)
         {
             ShowNotification($"Dayward Gallery updated to {WindowsInstallation.CurrentVersion}.");
@@ -116,6 +118,7 @@ public partial class App : Application
             return;
         }
 
+        _logger.LogDebug("Stopping wallpaper refresh before exit.");
         timer.Stop();
         try
         {
@@ -149,6 +152,7 @@ public partial class App : Application
         _wallpaperRefreshTimer?.Stop();
         _ = _mainViewModel?.StopRefreshAsync();
         _trayIcon?.Dispose();
+        _logger.LogInformation("Exiting Dayward Gallery with code {ExitCode}.", e.ApplicationExitCode);
         base.OnExit(e);
     }
 
@@ -161,6 +165,7 @@ public partial class App : Application
 
         _layout.Save(window);
         window.Hide();
+        _logger.LogDebug("Hid the gallery in the system tray.");
         if (_showedTrayHint)
         {
             return;
@@ -180,7 +185,7 @@ public partial class App : Application
         {
             _logger.LogWarning(ex, "Could not save the tray hint state.");
         }
-        const string trayHint = "Open the gallery from the Dayward Gallery icon in the system tray or hidden icons.";
+        const string trayHint = "Double-click the Dayward Gallery icon in the system tray or hidden icons to reopen it.";
         _trayIcon?.ShowNotification(WindowsInstallation.IsInstalled
             ? $"{trayHint} You can also open it from Start." : trayHint, warning: false);
     }
@@ -223,6 +228,7 @@ public partial class App : Application
         _layout.Prepare(window);
         window.Show();
         window.Activate();
+        _logger.LogDebug("Showed {WindowType}.", window.GetType().Name);
     }
 
     private void DisplaySettingsChanged(object? sender, EventArgs e)
@@ -256,6 +262,7 @@ public partial class App : Application
         var path = _settings.BasePath;
         if (!Directory.Exists(path))
         {
+            _logger.LogWarning("Cannot open the unavailable wallpaper folder {WallpaperPath}.", path);
             ShowNotification("The wallpapers folder is unavailable. Choose a folder in Settings.",
                 warning: true);
             return;
