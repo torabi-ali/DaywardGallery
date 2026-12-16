@@ -1,7 +1,8 @@
 using System.Windows.Interop;
-using DaywardGallery.Infrastructure.Windows;
-using DaywardGallery.Settings;
-using DaywardGallery.Wallpapers;
+using DaywardGallery.Presentation.About;
+using DaywardGallery.Presentation.Common;
+using DaywardGallery.Presentation.Gallery;
+using DaywardGallery.Presentation.Settings;
 using Forms = System.Windows.Forms;
 
 namespace DaywardGallery.Presentation;

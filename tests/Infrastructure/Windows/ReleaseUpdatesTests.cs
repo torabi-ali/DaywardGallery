@@ -2,8 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
-using DaywardGallery.Infrastructure.Windows;
-using DaywardGallery.Settings;
 
 namespace DaywardGallery.Tests.Infrastructure.Windows;
 

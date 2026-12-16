@@ -11,9 +11,10 @@ See the [Settings example](docs/development.md#follow-a-wpf-command).
 
 | Folder | Where to work |
 | --- | --- |
-| `src/Wallpapers/` | Gallery, image loading, Bing downloader, and local wallpaper index. |
-| `src/Settings/` | Settings window, view model, and application settings storage. |
-| `src/Presentation/` | Shared MVVM components, styles, tray menu, About, and app commands. |
+| `src/Presentation/` | Feature folders for Gallery, Settings, About, and Tray. Shared MVVM types are in `Common/` and XAML dictionaries in `Styles/`. |
+| `src/Services/Wallpapers/` | Bing downloader and local wallpaper index. |
+| `src/Services/Settings/` | Settings model, validation, and user file storage. |
+| `src/Resources/` | Application manifest, executable icon, and README logo. |
 | `src/Data/` | EF Core context and design-time factory, models, and migrations. |
 | `src/Infrastructure/Windows/` | Installation, updates, tray icon, registry, and native calls. |
 | `tests/` | MSTest coverage organized by source folder. |
@@ -28,17 +29,20 @@ the implicit imports.
 - Start with a short, ordered checklist. Read the affected code, keep changes focused, and
   follow `.editorconfig` and the conventions in nearby files. Use file-scoped namespaces,
   four-space C# indentation, and braces on their own lines.
-- Record future work in [TASKS.md](TASKS.md). Update tickets as work progresses and move
+- Record future work in `TASKS.md`. Update tickets as work progresses and move
   completed tickets to Done.
 - Reuse `BaseViewModel`, `RelayCommand`, and the existing XAML bindings. Use the WPF dispatcher
   to update bound collections from background work.
+- Use `IBingDownloaderService` in `MainViewModel`. Handle [Bing download](docs/development.md#bing-downloads)
+  flags independently so a partial failure still shows new photos and updated credits.
 - `WallpaperLibrary` indexes files directly in the selected folder, newest modification first.
   Leave source files in place. Keep unchanged rows out of EF Core change tracking and preserve
   the SQLite index if a scan fails or is canceled.
 - `WallpaperImage` decodes previews and thumbnails off the UI thread. Keep stale results out
   of recycled rows and the preview.
   See [gallery scans and image loading](docs/development.md#gallery-scans-and-image-loading).
-- `SettingService` reads embedded defaults and saves overrides in the active app data folder.
+- `StartupExtensions` binds defaults from the embedded `src/appsettings.json` and, in Development,
+  `src/appsettings.Development.json`. `SettingService` loads and saves overrides in the active app data folder.
   See the [data paths](docs/development.md#build-and-run) and
   [defaults](docs/development.md#application-settings). Update defaults when adding, renaming,
   or changing a setting.

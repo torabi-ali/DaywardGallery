@@ -1,6 +1,4 @@
-using System.ComponentModel;
 using System.Runtime.InteropServices;
-using DaywardGallery.Infrastructure.Windows;
 
 namespace DaywardGallery.Tests.Infrastructure.Windows;
 

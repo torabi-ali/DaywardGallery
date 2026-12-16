@@ -2,10 +2,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Markup;
 using System.Windows.Threading;
-using DaywardGallery.Infrastructure.Windows;
 using DaywardGallery.Presentation;
-using DaywardGallery.Settings;
-using DaywardGallery.Wallpapers;
+using DaywardGallery.Presentation.Gallery;
+using DaywardGallery.Presentation.Settings;
+using DaywardGallery.Services.Wallpapers;
 using Microsoft.Win32;
 
 namespace DaywardGallery;
@@ -44,7 +44,7 @@ public partial class App : Application
         var viewModel = new MainViewModel(_settings, _services.GetRequiredService<WallpaperLibrary>(),
             _services.GetRequiredService<ILogger<MainViewModel>>(), action => Dispatcher.Invoke(action),
             path => NativeMethods.SetWallpaper(path),
-            bingDownloader: _services.GetRequiredService<BingDownloaderService>());
+            bingDownloader: _services.GetRequiredService<IBingDownloaderService>());
         _mainViewModel = viewModel;
         viewModel.ChooseFolderRequested += () => ShowWallpaperSetup(focusFolder: true);
         var window = new MainWindow(viewModel);

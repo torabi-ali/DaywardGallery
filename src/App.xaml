@@ -3,17 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown" ThemeMode="System">
     <Application.Resources>
-        <LinearGradientBrush x:Key="DaywardActionBrush" StartPoint="0,0.5" EndPoint="1,0.5">
-            <GradientStop Color="#005CF8" Offset="0" />
-            <GradientStop Color="#03788A" Offset="1" />
-        </LinearGradientBrush>
-        <Style x:Key="DaywardActionButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="False">
-                    <Setter Property="Background" Value="{StaticResource DaywardActionBrush}" />
-                    <Setter Property="Foreground" Value="White" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Presentation/Styles/ApplicationStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

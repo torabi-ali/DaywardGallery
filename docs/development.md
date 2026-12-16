@@ -53,15 +53,15 @@ Use a test Windows profile to verify sign-in, installation, and changes to the d
 
 1. In [App.xaml.cs](../src/App.xaml.cs), find `ShowWallpaperSetup`. It creates a new view model
    each time a new Settings window opens. The gallery keeps one view model while it runs.
-2. [WallpaperSetupWindow](../src/Settings/WallpaperSetupWindow.xaml.cs) sets its `DataContext`
-   to the view model. The [XAML](../src/Settings/WallpaperSetupWindow.xaml) binds the folder
+2. [WallpaperSetupWindow](../src/Presentation/Settings/WallpaperSetupWindow.xaml.cs) sets its `DataContext`
+   to the view model. The [XAML](../src/Presentation/Settings/WallpaperSetupWindow.xaml) binds the folder
    field to `WallpaperFolder` and the Save button to `SaveCommand`.
-3. [WallpaperSetupViewModel](../src/Settings/WallpaperSetupViewModel.cs) keeps the text as typed.
+3. [WallpaperSetupViewModel](../src/Presentation/Settings/WallpaperSetupViewModel.cs) keeps the text as typed.
    For an edited path, `FolderSetting` trims surrounding whitespace and removes a pair of double
    quotes from File Explorer. `HasFolder` disables **Save**, **Copy path**, and
    **Open Windows Background settings** if the result is blank.
 4. On **Save**, the view model validates a new folder and creates it if necessary. It passes
-   changed preferences to [SettingService](../src/Settings/SettingService.cs). If the folder
+   changed preferences to [ISettingService.SaveData](../src/Services/Settings/ISettingService.cs). If the folder
    changes, the callback in `ShowWallpaperSetup` starts a gallery refresh.
 5. The window shows `FolderError` below the path and `Status` above **Save** and **Cancel**.
    After a successful save, the window handles `CloseRequested` and closes.
@@ -84,13 +84,18 @@ The script builds once and runs the tests against that output. For Debug, add `-
 
 After package restore, the tests run offline with temporary settings files and SQLite databases.
 Mirror the source folder under `tests/`. Name each test file `<SourceFile>Tests.cs`, for example
-`tests/Settings/SettingServiceTests.cs`.
+`tests/Services/Settings/SettingServiceTests.cs`. Use the matching namespace, such as
+`DaywardGallery.Tests.Services.Settings`. Keep shared test helpers in `tests/Infrastructure/`.
 
 - Wallpaper tests cover Bing checks, downloads, index changes, paging, selection, and file actions.
-  [WallpaperImageTests](../tests/Wallpapers/WallpaperImageTests.cs) checks thumbnail size,
+  [WallpaperImageTests](../tests/Presentation/Gallery/WallpaperImageTests.cs) checks thumbnail size,
   frozen bitmaps, file access after decoding, and missing or damaged files.
-- Settings tests cover defaults, JSON overrides, quoted paths, validation, copying, and saving.
-- [TrayMenuTests](../tests/Presentation/TrayMenuTests.cs) checks the **Exit** row height and
+- [StartupExtensionsTests](../tests/Infrastructure/StartupExtensionsTests.cs) covers environment
+  selection and logging. [SettingServiceTests](../tests/Services/Settings/SettingServiceTests.cs)
+  covers defaults, overrides, and recovery after a failed load or save.
+  [WallpaperSetupViewModelTests](../tests/Presentation/Settings/WallpaperSetupViewModelTests.cs)
+  covers folder input, validation, copying, and saving.
+- [TrayMenuTests](../tests/Presentation/Tray/TrayMenuTests.cs) checks the **Exit** row height and
   the size and alignment of its icon at five display scales from 100% to 200%.
 - Update and installer tests cover release selection, download verification, and rollback.
 
@@ -131,7 +136,7 @@ To debug the running app, select **Attach to DaywardGallery** and pick the devel
 
 ## Color palette
 
-These sRGB colors come from the 256 × 256 image in [logo.ico](../src/logo.ico).
+These sRGB colors come from the 256 × 256 image in [logo.ico](../src/Resources/logo.ico).
 
 | Color | Hex | Use |
 | --- | --- | --- |
@@ -143,16 +148,17 @@ These sRGB colors come from the 256 × 256 image in [logo.ico](../src/logo.ico).
 | Sunlight gold | `#FBCF31` | Center of the sun |
 
 **Set as wallpaper** and **Open Windows Background settings** share the
-`DaywardActionBrush` gradient in [App.xaml](../src/App.xaml). White text has at least 5:1
-contrast across the gradient. The selected row uses the same gradient for its vertical marker.
+`DaywardActionBrush` gradient in [ApplicationStyles.xaml](../src/Presentation/Styles/ApplicationStyles.xaml).
+White text has at least 5:1 contrast across the gradient.
+The selected row uses the same gradient for its vertical marker.
 Keep the area around photos neutral.
 
 `ThemeMode="System"` in [App.xaml](../src/App.xaml) lets WPF follow the Windows app mode.
 [TrayIcon](../src/Infrastructure/Windows/TrayIcon.cs) creates a new menu each time it opens
 because a closed tray menu has no parent window to refresh its theme resources.
-The shared `DaywardActionButton` style uses the gradient outside contrast themes.
-Keep text and icon styles in
-[WindowStyles.xaml](../src/Presentation/WindowStyles.xaml). Use Fluent colors for hover,
+`App.xaml` loads `ApplicationStyles.xaml` for the whole app. Its `DaywardActionButton` style
+uses the gradient outside contrast themes. Each window and the tray menu load
+[WindowStyles.xaml](../src/Presentation/Styles/WindowStyles.xaml) for text and icons. Use Fluent colors for hover,
 pressed, and disabled states and for contrast themes.
 
 ## Window layout
@@ -165,7 +171,7 @@ Positions use WPF units relative to the monitor's work area. On startup, the app
 to that area. If the saved monitor is missing, it centers the window on the screen with the pointer.
 To reset the layout, exit the app and rename `window-layout.json`.
 
-The [gallery window](../src/Wallpapers/MainWindow.xaml.cs) stacks the list above the preview
+The [gallery window](../src/Presentation/Gallery/MainWindow.xaml.cs) stacks the list above the preview
 when the window is narrow or tall enough to show two full rows above the preview. In this
 layout, brief messages replace the heading while the toolbar stays available. Keep the access
 keys for **Show in folder** and **Photo source** active when only their icons fit.
@@ -183,11 +189,33 @@ Source builds accept Development and Production, ignoring case and surrounding s
 Other values stop startup before the app locks a data folder.
 The published single-file app ignores this variable and uses the production paths and base defaults.
 
-The Settings window
-saves the `ApplicationSettings` section in the app data folder's `appsettings.json` and preserves
-other keys. These overrides take precedence over the embedded defaults. Restart after editing
-the file by hand. If startup reports a settings error, select **Open settings folder**. Repair
+`Program.Main` calls [StartupExtensions.CreateConfiguration](../src/Infrastructure/StartupExtensions.cs)
+once and passes the same configuration to Serilog and service registration. `AddSettings` calls
+`GetApplicationDefaults` to bind the `ApplicationSettings` section and expand variables in `BasePath`.
+User settings cannot change Serilog.
+
+When startup first requests `ApplicationSettings`, the service container calls
+[SettingService.Load](../src/Services/Settings/SettingService.cs). It reads the user's JSON overrides
+and fills missing keys from the defaults. If loading fails, **Retry** reads the file again.
+After a successful load, the app shares one settings instance. `GetDefaults()` returns a separate
+copy so resetting the Settings draft leaves the active preferences intact until the user saves.
+
+Each save reads the latest file first. The installer updates only `RunOnStartup`.
+
+The user file, `appsettings.json` in the active app data folder, is separate from the embedded
+files. Saving removes values that match the active defaults and preserves unknown keys.
+Installed copies always save `RunOnStartup` so the Windows startup entry cannot override a saved choice.
+
+Select **Reset to defaults** to restore the default folder, startup choice, automatic updates,
+and initial image count. **Cancel** discards the draft. **Save** and **Open Windows Background settings**
+apply it. Reset leaves photos in place.
+
+Restart after editing the file by hand. If startup reports a settings error, select **Open settings folder**. Repair
 the file or move it to use the defaults, then select **Retry**.
+
+Use JSON booleans and integers without quotes. Use unique property names in each JSON object.
+You can omit `ApplicationSettings` to use the defaults. If present, it must be a JSON object.
+Startup reports a settings error if a value has the wrong JSON type.
 
 - `BasePath` accepts a full folder path and expands Windows environment variables.
 - `RunOnStartup` controls the installed app's **Start when I sign in** option. It is on by default
@@ -197,7 +225,7 @@ the file or move it to use the defaults, then select **Retry**.
 - `AutomaticUpdates` defaults to true in the base settings and false in the development settings.
   Clearing **Automatically update Dayward Gallery** in Settings cancels a background
   download on save. A manual check still installs an available update and restarts the app.
-- `InitialLoadingImageCount` defaults to 10 for missing, invalid, or non-positive values. The app
+- `InitialLoadingImageCount` defaults to 10 for missing or non-positive values. The app
   caps this setting at 100 and can load more rows to fill the window or keep the selection.
 
 ## Gallery scans and image loading
@@ -207,18 +235,18 @@ Refresh from the gallery or tray, or press **Alt+R** to scan immediately. The sc
 PNG, and BMP files directly in the folder. On startup, the gallery can show the selected
 folder's SQLite index while the first scan runs.
 
-[WallpaperLibrary](../src/Wallpapers/WallpaperLibrary.cs) reads index rows without EF Core
+[WallpaperLibrary](../src/Services/Wallpapers/WallpaperLibrary.cs) reads index rows without EF Core
 change tracking. It adds new paths and updates modification times in place, keeping each
 edited photo's ID. It removes missing paths and rows from other folders only after it reads
 the entire folder. A failed or canceled scan preserves the previous index.
 
-[MainViewModel](../src/Wallpapers/MainViewModel.cs) keeps the full list in modification order,
+[MainViewModel](../src/Presentation/Gallery/MainViewModel.cs) keeps the full list in modification order,
 newest first. The header counts all indexed photos. The bound list adds up to 10 rows as you
 approach its end. Typing in the list searches the loaded rows by `ImageInfo.DisplayName`.
 Refresh keeps the selected path in the same folder. If it disappears, the gallery selects the
 same row or the new last row. The window keeps the top row stable when it adds a page.
 
-[WallpaperImage](../src/Wallpapers/WallpaperImage.cs) decodes images off the UI thread.
+[WallpaperImage](../src/Presentation/Gallery/WallpaperImage.cs) decodes images off the UI thread.
 One full-size preview and two 152-pixel-wide thumbnails can decode at the same time.
 The control loads each bitmap into memory, freezes it for use on the UI thread, and closes
 the file. It ignores results from earlier requests when the selection changes, WPF reuses
@@ -226,6 +254,14 @@ a row, or the gallery hides. A failed decode shows **Preview unavailable.** The 
 checks the selected file once per second while visible and reports a missing file separately.
 
 ## Bing downloads
+
+After the local scan, `MainViewModel` calls
+[IBingDownloaderService.CheckAsync](../src/Services/Wallpapers/IBingDownloaderService.cs).
+[BingDownloaderService](../src/Services/Wallpapers/BingDownloaderService.cs) can return several
+[BingDownloadResult](../src/Services/Wallpapers/BingDownloadResult.cs) flags together.
+`Downloaded` or `MetadataUpdated` triggers a second scan. If `Failed` is also set, the gallery
+shows the new photos or credits and offers **Retry**. See the offline retry test in
+[MainViewModelTests](../tests/Presentation/Gallery/MainViewModelTests.cs).
 
 The downloader uses the Windows region and preferred language. Its first check requests two
 overlapping archive pages for up to 15 dates. The app keeps completed files if a download fails.
@@ -280,7 +316,7 @@ Most Microsoft and System messages require `Warning` or higher.
 
 Use `Information` to follow startup, gallery changes, Bing checks, settings saves, updates and exit.
 `Debug` includes routine scans, skipped checks and download details. For individual Bing archive
-entries, set `Serilog.MinimumLevel.Override.DaywardGallery.Wallpapers.BingDownloaderService`
+entries, set `Serilog.MinimumLevel.Override.DaywardGallery.Services.Wallpapers.BingDownloaderService`
 to `Verbose` in the embedded development settings and rebuild. Use the full class name as one
 key under `Override`. Serilog writes these `Trace` events as `VRB`.
 
@@ -465,7 +501,7 @@ Confirm that the latest release has the expected tag, that both `draft` and `pre
 false, and that the release has one installer named `DaywardGallery.exe`. Compare the displayed file
 version with the tag and compare the file length and SHA-256 digest with the asset fields.
 Compare the title with `Dayward Gallery vX.Y.Z` and the notes with the tagged Markdown file.
-Open the README **Windows x64 releases** link while signed out and
+Open the README **Download for Windows x64** link while signed out and
 download the installer. Use a test Windows profile to check the install and in-app update
 with the [installed app smoke checks](smoke-checks.md#installed-app).
 

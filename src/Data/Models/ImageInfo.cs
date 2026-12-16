@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations.Schema;
-using DaywardGallery.Wallpapers;
+using DaywardGallery.Services.Wallpapers;
 
 namespace DaywardGallery.Data.Models;
 

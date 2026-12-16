@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
 using DaywardGallery.Presentation;
+using DaywardGallery.Presentation.Tray;
 
 namespace DaywardGallery.Infrastructure.Windows;
 

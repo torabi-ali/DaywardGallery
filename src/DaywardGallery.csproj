@@ -35,8 +35,8 @@
     <AssemblyName>DaywardGallery</AssemblyName>
     <Product>Dayward Gallery</Product>
     <AssemblyTitle>Dayward Gallery</AssemblyTitle>
-    <ApplicationIcon>logo.ico</ApplicationIcon>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Resources\logo.ico</ApplicationIcon>
+    <ApplicationManifest>Resources\app.manifest</ApplicationManifest>
     <Copyright>Copyright © 2019–2026 Ali Torabi</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/torabi-ali/DaywardGallery</PackageProjectUrl>

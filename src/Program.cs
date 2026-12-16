@@ -1,10 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Security;
-using DaywardGallery.Data;
-using DaywardGallery.Infrastructure;
-using DaywardGallery.Infrastructure.Windows;
-using DaywardGallery.Settings;
 using Microsoft.EntityFrameworkCore;
 using Forms = System.Windows.Forms;
 
@@ -26,21 +22,20 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            var title = StartupExtensions.IsSingleFile
-                ? $"{WindowsInstallation.ProductName} installation" : WindowsInstallation.DisplayName;
+            var title = StartupExtensions.IsSingleFile ? $"{WindowsInstallation.ProductName} installation" : WindowsInstallation.DisplayName;
             MessageBox.Show(ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
             return 1;
         }
 
         try
         {
-            using var logger = StartupExtensions.CreateLogger(WindowsInstallation.LogDirectory,
-                StartupExtensions.EnvironmentName);
+            var configuration = StartupExtensions.CreateConfiguration(StartupExtensions.IsDevelopment);
+            using var logger = StartupExtensions.CreateLogger(WindowsInstallation.LogDirectory, configuration);
             // Wallpaper work can still use the services when WPF exits.
             ServiceProvider services;
             try
             {
-                services = StartupExtensions.CreateServices(installation, logger);
+                services = StartupExtensions.CreateServices(installation, logger, configuration);
             }
             catch (Exception ex)
             {
@@ -69,15 +64,14 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += logUnhandledException;
         try
         {
-            logger.LogInformation("Starting {Application} {Version} in {EnvironmentName}.",
-                WindowsInstallation.DisplayName, WindowsInstallation.CurrentVersion,
-                StartupExtensions.EnvironmentName);
+            logger.LogInformation("Starting {Application} {Version} in {EnvironmentName}.", WindowsInstallation.DisplayName, WindowsInstallation.CurrentVersion, StartupExtensions.EnvironmentName);
+
             if (!TryLoadSettings(services, logger, out var settings))
             {
                 return 1;
             }
-            logger.LogInformation("Loaded settings. Run on startup: {RunOnStartup}, automatic updates: {AutomaticUpdates}.",
-                settings.RunOnStartup, settings.AutomaticUpdates);
+            logger.LogInformation("Loaded settings. Run on startup: {RunOnStartup}, automatic updates: {AutomaticUpdates}.", settings.RunOnStartup, settings.AutomaticUpdates);
+
             if (services.GetRequiredService<WindowsInstallation>().TryApplyStagedUpdate(settings.AutomaticUpdates))
             {
                 logger.LogInformation("Started the staged update.");

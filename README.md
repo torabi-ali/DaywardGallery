@@ -1,148 +1,196 @@
-# Dayward Gallery
+<p align="center">
+  <img src="src/Resources/logo.png" width="112" alt="Dayward Gallery logo">
+</p>
 
-[![Build workflow status][build-badge]][build]
-[![Latest stable release][release-badge]][download]
+<h1 align="center">Dayward Gallery</h1>
 
-Dayward Gallery is a wallpaper gallery for Windows 11. Browse your photos, set one as your desktop
-background, or use your photo folder for a Windows slideshow. The app adds new daily wallpapers
-from Bing. It is an independent app by Ali Torabi.
+<p align="center">
+  Your photos and daily Bing wallpapers, together on Windows 11.<br>
+  Pick one for your desktop or let Windows rotate through the folder.
+</p>
 
-The project also shows how to build a working Windows Presentation Foundation (WPF) app with
-the Model-View-ViewModel (MVVM) pattern. To see how the parts fit together,
-[follow the Save command](docs/development.md#follow-a-wpf-command) from the Settings window
-to the code that saves your preferences.
+<p align="center">
+  <a href="https://github.com/torabi-ali/DaywardGallery/releases/latest"><img
+    src="https://img.shields.io/github/v/release/torabi-ali/DaywardGallery" alt="Latest stable release"></a>
+  <a href="https://github.com/torabi-ali/DaywardGallery/actions/workflows/build.yml"><img
+    src="https://github.com/torabi-ali/DaywardGallery/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+</p>
 
-**[Windows x64 releases][download]** · [Report an issue][issues]
-
-See [what changed in version 1.3.3](docs/release-notes/1.3.3.md) for changes to tray clicks,
-diagnostic logs, and upgrade instructions.
-
-| At a glance | Details |
-| --- | --- |
-| **Platform** | Windows 11 (x64) |
-| **Photo formats** | JPEG, PNG, BMP |
+<p align="center">
+  <strong><a href="https://github.com/torabi-ali/DaywardGallery/releases/latest">Download for Windows x64</a></strong>
+  &nbsp; · &nbsp; <a href="docs/release-notes/1.3.3.md">What’s new in 1.3.3</a>
+  &nbsp; · &nbsp; <a href="docs/development.md">Developer guide</a>
+  &nbsp; · &nbsp; <a href="https://github.com/torabi-ali/DaywardGallery/issues">Report an issue</a>
+</p>
 
 ## Get started
 
-1. Open a release and download **DaywardGallery.exe** under **Assets**.
-2. Run the file and confirm installation for your Windows account. **Start when I sign in** is
-   selected by default. Clear it to turn off automatic startup. The installer includes .NET.
-3. Keep the default `Pictures\DaywardGallery` folder or open **Settings** (the gear icon).
-   Choose **Browse…** or paste a full path into **Wallpaper folder**, then select **Save**.
-   You can leave the quotation marks that File Explorer adds with **Copy as path**.
-4. Select a photo in the gallery and choose **Set as wallpaper** to apply it.
-
-## Browse the gallery
-
-The gallery lists JPEG, PNG, and BMP files directly in the selected folder, most recently
-modified first. Changing folders leaves your photos in place. The number beside **Wallpapers**
-counts all supported files in that folder, including photos the list has yet to load.
-
-Scroll or use the arrow keys to load more photos. Select a photo to preview it and see its date.
-With the list in focus, type the start of a displayed name to select a loaded photo. Use the
-Bing title if the list shows one. Otherwise, use the filename.
-
-| Gallery shortcut | Action |
-| --- | --- |
-| **Alt+R** | Refresh the folder and check Bing |
-| **Alt+E** | Open Settings |
-| **Alt+S** | Set the selected photo as wallpaper |
-| **Alt+D** | Select the file in File Explorer (**Show in folder**) |
-| **Alt+P** | Open **Photo source** when available |
-
-Point to **Refresh wallpapers** to see the current status or the last check time.
-If you delete the selected file, refresh selects the photo at the same position or the last
-remaining photo. If the folder is empty, the gallery shows its path and the supported formats.
-If the folder becomes unavailable, reconnect it and choose **Retry**, or use **Choose folder…**.
-
-The gallery, Settings, and About follow the Windows app color mode. You can resize or snap
-each window. Each remembers its size and position. If you disconnect its monitor, the window
-opens on an available screen.
+1. **Install the app.** Download **DaywardGallery.exe** from **Assets** in the [latest release][download].
+   Run it and confirm installation for your Windows account. The installer includes .NET.
+   Clear **Start when I sign in** if you prefer to open the app yourself.
+2. **Choose a folder.** Keep `Pictures\DaywardGallery` or open **Settings** using the gear icon.
+   Select **Browse…** or paste a full path into **Wallpaper folder**, then select **Save**.
+   You can keep the quotes that File Explorer adds with **Copy as path**.
+3. **Set your wallpaper.** Select a photo to preview it, then choose **Set as wallpaper** or press
+   <kbd>Alt</kbd> + <kbd>S</kbd>.
 
 ## Set up a Windows slideshow
 
-1. Choose **Settings** in the gallery or the tray menu.
-2. Select **Copy path** to copy the full folder path without saving your edits.
-3. Choose **Open Windows Background settings**. The app saves your edits before opening Settings.
-4. In **Personalization > Background**, select **Slideshow**, choose the copied folder, and set
-   how often Windows changes the picture. [Microsoft background settings guide][background]
+1. Open **Settings** from the gallery or tray menu. Select **Copy path** to copy the folder
+   path without saving your edits.
+2. Select **Open Windows Background settings**. Dayward Gallery saves your edits first.
+3. Under **Personalization > Background**, choose **Slideshow**, use the copied folder, and set
+   [how often Windows changes the picture][background].
 
-## Daily wallpapers and photo sources
+## Browse the gallery
 
-The first Bing check downloads up to 15 available wallpapers into the active wallpaper folder.
-The app catches up on missed days the next time it starts, while those wallpapers are still
-available from Bing. It checks every 12 hours while running, even if the gallery is hidden.
-The app retries a failed check in about 15 minutes. To check immediately, choose **Retry**,
-press **Alt+R**, or choose **Refresh wallpapers** in the gallery or the tray menu.
+The gallery lists **JPEG, PNG, and BMP** files directly in your selected folder, most recently modified first.
+Switching folders leaves your photos in place. The count beside **Wallpapers** includes every
+supported file, even while the list is loading.
 
-When a photo has source details, the preview shows its title, caption, credit, and publication
-date where available. If Bing omits the title or supplies `Info`, the gallery shows the dated
-filename. Open **Photo source** to browse the available Bing links. Choose
-**Copy copyright text** to copy the caption and credit as plain text. Saved details remain available
-offline. The app can add details to older downloads while Bing still lists them and the JPEG matches.
+Scroll or use the arrow keys to see more photos. To jump to a loaded photo, focus the list and
+type the first few letters of its displayed name. Use the Bing title when shown, otherwise the filename.
 
-### Bing wallpaper rights
+| Shortcut | Action |
+| :--- | :--- |
+| <kbd>Alt</kbd> + <kbd>S</kbd> | Set the selected photo as wallpaper |
+| <kbd>Alt</kbd> + <kbd>D</kbd> | Show the file in File Explorer |
+| <kbd>Alt</kbd> + <kbd>P</kbd> | Open **Photo source** when available |
+| <kbd>Alt</kbd> + <kbd>R</kbd> | Refresh the folder and check Bing |
+| <kbd>Alt</kbd> + <kbd>E</kbd> | Open **Settings** |
 
-The copyright holders retain their rights to Bing wallpapers. Dayward Gallery's MIT License
-does not cover these images.
+<details>
+<summary><strong>Refresh status, missing photos, and unavailable folders</strong></summary>
 
-Bing wallpapers are for personal, non-commercial use only. You may need permission from the
-copyright holders to redistribute the images or use them commercially.
+The app scans the folder every five minutes. Point to **Refresh wallpapers** to see the current
+status or the time of the last check.
 
-Dayward Gallery is an independent app and is not affiliated with or endorsed by Microsoft.
+- If you delete the selected file, the next refresh selects the photo at the same position or
+  the last remaining photo.
+- If the folder is empty, the gallery shows its path and the supported formats.
+- If the folder is unavailable, reconnect it and choose **Retry**, or select **Choose folder…**.
+
+</details>
+
+<details>
+<summary><strong>Window layout and color mode</strong></summary>
+
+The gallery, Settings, and About windows follow the Windows app color mode. You can resize or
+snap each window. Each remembers its size and position. If you disconnect a monitor, the app
+opens its windows on an available screen.
+
+</details>
+
+## Daily Bing wallpapers
+
+The first check downloads up to **15 wallpapers** into your selected folder. After that, the app
+checks every **12 hours**, even with the gallery hidden. At startup, it catches up on missed days
+while Bing still offers those images.
+
+If a check fails, the app tries again in about 15 minutes. To check now, choose **Retry**, press
+<kbd>Alt</kbd> + <kbd>R</kbd>, or select **Refresh wallpapers** in the gallery or tray menu.
+
+<details>
+<summary><strong>Photo credits, source links, and offline details</strong></summary>
+
+Select a photo to see its date and any title, caption, credit, and publication date from Bing.
+If the title is missing or reads `Info`, the gallery uses the dated filename.
+
+- Open **Photo source** to browse the available Bing links.
+- Choose **Copy copyright text** to copy the caption and credit as plain text.
+
+Saved details stay available offline. The app can fill in details for older downloads while
+Bing still lists them and the JPEG matches.
+
+</details>
 
 ## Use the system tray
 
-Start the app from the Start menu. A single left-click on the tray icon does nothing.
-Double-click the tray icon to hide the gallery or restore it if it is hidden or minimized.
-The title bar **X** and **Hide to tray** keep the app running.
-Right-click the icon to open the tray menu. Choose **More > Open wallpapers folder** to browse
-your files or **Exit** to stop the app.
-To use the tray menu with the keyboard, press **Win+B**, select the Dayward Gallery icon,
-and press **Shift+F10**.
+**Double-click** the tray icon to hide or restore the gallery. **Right-click** to open the menu.
+A single left-click has no effect. The title bar **X** and **Hide to tray** keep the app running.
 
-While Dayward Gallery runs, it scans local files every five minutes. The tray tooltip shows
-the refresh status. If Windows starts the app at sign-in, the gallery stays hidden until you
-open it. To change the sign-in choice, open **Settings…** and use **Start when I sign in**.
+- Point to the icon to check the refresh status.
+- Choose **More > Open wallpapers folder** to browse your files.
+- Choose **Exit** to stop the app. Open it again from the Start menu.
 
-If Windows puts the icon in the hidden icon menu, open **Settings > Personalization > Taskbar**.
-Under **Other system tray icons**, turn on **Dayward Gallery**. [Microsoft taskbar guidance][taskbar]
+<details>
+<summary><strong>Sign-in, hidden icons, and keyboard access</strong></summary>
 
-## Update and uninstall
+When Windows starts Dayward Gallery at sign-in, the gallery stays hidden until you open it.
+To change this behavior, open **Settings** and change **Start when I sign in**.
 
-Automatic updates are on by default. The installed app checks GitHub at startup and every 12 hours.
-It downloads and verifies new stable releases, then restarts automatically. If you have unsaved
-edits in Settings or the folder picker is open, the restart waits until you close Settings.
-If the gallery was hidden or minimized, it restarts in the tray. A message shows the new version.
+To keep the icon visible, open **Windows Settings > Personalization > Taskbar** and turn on
+**Dayward Gallery** under **Other system tray icons**. See [Microsoft’s taskbar guide][taskbar].
 
-Open **Settings > Startup and updates** to see your version. To turn off automatic updates,
-clear **Automatically update Dayward Gallery** and select **Save**. To check now or retry a
-failed update, select **Check for app updates** here or under **More** in the tray menu.
-**A manual check also installs an available update and restarts the app.**
+To open the menu with the keyboard, press <kbd>Win</kbd> + <kbd>B</kbd>, select the Dayward Gallery
+icon, then press <kbd>Shift</kbd> + <kbd>F10</kbd>.
 
-To remove the app, open **Windows Settings > Apps > Installed apps** or
-**Control Panel > Programs > Programs and Features**. Find **Dayward Gallery**, select
-**Uninstall**, and confirm removal. Your saved settings, image history, and photos stay on this PC.
-If you have unsaved edits, choose **Return to Settings** and select **Save** before removal.
+</details>
 
-## Support and development
+## Updates and support
 
-Choose **More > About Dayward Gallery…** from the tray menu to see your version.
-Use **Alt+A** for **App license** and **Alt+T** for **Third-party notices**.
-The installed app keeps up to seven text log files in `%LOCALAPPDATA%\DaywardGallery\Logs`.
-Older `.jsonl` logs remain in the folder until you remove them.
-If the app cannot read its settings, choose **Open settings folder** in the startup dialog. Repair
-the file or move it to use the defaults, then choose **Retry**.
+Automatic updates are on by default. See your version and update preferences in
+**Settings > Startup and updates**.
 
-Build and test the app with the [development guide](docs/development.md) and
-[Windows smoke checks](docs/smoke-checks.md).
+<details>
+<summary><strong>Check for updates or turn off automatic updates</strong></summary>
 
-[MIT License](LICENSE.txt) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
+The installed app checks GitHub at startup and every 12 hours. It downloads and verifies new
+stable releases, then restarts. If you have unsaved edits or the folder picker is open, the
+restart waits until you close Settings. A hidden or minimized gallery restarts in the tray.
+A message shows the new version.
 
-[build]: https://github.com/torabi-ali/DaywardGallery/actions/workflows/build.yml
-[build-badge]: https://github.com/torabi-ali/DaywardGallery/actions/workflows/build.yml/badge.svg
-[release-badge]: https://img.shields.io/github/v/release/torabi-ali/DaywardGallery
+- To turn off automatic updates, clear **Automatically update Dayward Gallery** and select **Save**.
+- To check now or retry, choose **Check for app updates** in Settings or under **More** in the tray menu.
+  **A manual check installs any available update and restarts the app.**
+
+</details>
+
+<details>
+<summary><strong>Find logs or recover from a settings error</strong></summary>
+
+The installed app keeps up to seven text logs in `%LOCALAPPDATA%\DaywardGallery\Logs`.
+Older `.jsonl` files stay there until you remove them.
+
+If the app cannot read its settings, choose **Open settings folder** in the startup dialog.
+Repair the file or move it to use the defaults, then choose **Retry**.
+
+</details>
+
+<details>
+<summary><strong>Uninstall Dayward Gallery</strong></summary>
+
+Open **Windows Settings > Apps > Installed apps** or **Control Panel > Programs > Programs and Features**.
+Find **Dayward Gallery**, select **Uninstall**, and confirm removal. If you have unsaved edits,
+choose **Return to Settings** and select **Save** before removal.
+
+Your photos, image history, and saved settings stay on this PC.
+
+</details>
+
+## Explore the code
+
+Dayward Gallery is a .NET 10 desktop app built with Windows Presentation Foundation (WPF) and
+the Model-View-ViewModel (MVVM) pattern. To see how they work together,
+[follow the Save command](docs/development.md#follow-a-wpf-command) from the Settings window
+to the service that stores your preferences.
+
+[Build and run](docs/development.md#build-and-run) · [Run the tests](docs/development.md#automated-tests) ·
+[Windows smoke checks](docs/smoke-checks.md)
+
+## License and photo rights
+
+Dayward Gallery is an independent app by Ali Torabi. Microsoft does not endorse it and has no
+affiliation with the project.
+
+The [MIT License](LICENSE.txt) covers the app. See the [third-party notices](THIRD-PARTY-NOTICES.txt)
+for dependencies. In the tray menu, choose **More > About Dayward Gallery…** to see the version.
+Press <kbd>Alt</kbd> + <kbd>A</kbd> for the license or <kbd>Alt</kbd> + <kbd>T</kbd> for third-party notices.
+
+**Bing wallpapers are for personal, non-commercial use only.** Their copyright holders retain
+their rights. The MIT License excludes these images. You may need permission to redistribute
+them or use them commercially.
+
 [download]: https://github.com/torabi-ali/DaywardGallery/releases/latest
-[issues]: https://github.com/torabi-ali/DaywardGallery/issues
 [background]: https://support.microsoft.com/en-us/windows/experience/personalization/change-the-desktop-background-in-windows
 [taskbar]: https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows

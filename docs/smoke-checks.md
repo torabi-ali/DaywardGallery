@@ -108,7 +108,12 @@ hide the gallery while it loads, then reopen it. Check the selection and preview
 4. Paste the quoted path again. Choose **Open Windows Background settings**. Check that
    the gallery switches folders and that the app saves the path without quotes. In Windows
    Settings, select **Slideshow** and choose the folder. Check that Windows cycles the photos.
-5. Restore the original Windows wallpaper or slideshow settings after this check.
+5. Select **Reset to defaults** and then **Cancel**. Reopen Settings and check that the previous
+   folder and choices remain. Select **Reset to defaults** again and select **Save**. Restart
+   the app and check the [default folder for the active environment](development.md#build-and-run).
+   In the app data folder, check that `appsettings.json` omits `BasePath` after reset.
+   An installed copy should keep `RunOnStartup`. Check that the old folder still contains the test photos.
+6. Restore the original Windows wallpaper or slideshow settings after this check.
 
 ## Tray, accessibility, and appearance
 

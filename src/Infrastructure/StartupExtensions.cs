@@ -1,10 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Http;
 using System.Reflection;
-using DaywardGallery.Data;
-using DaywardGallery.Infrastructure.Windows;
-using DaywardGallery.Settings;
-using DaywardGallery.Wallpapers;
+using DaywardGallery.Services.Wallpapers;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -45,12 +42,12 @@ internal static class StartupExtensions
         }
     }
 
-    internal static ServiceProvider CreateServices(WindowsInstallation installation, Serilog.ILogger logger)
+    internal static ServiceProvider CreateServices(WindowsInstallation installation, Serilog.ILogger logger,
+        IConfiguration configuration)
     {
         var services = new ServiceCollection();
         var connectionString = new SqliteConnectionStringBuilder { DataSource = WindowsInstallation.DatabasePath };
-        services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString.ToString()),
-            ServiceLifetime.Singleton);
+        services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString.ToString()), ServiceLifetime.Singleton);
 
         services.AddHttpClient<ReleaseUpdates>(client =>
         {
@@ -63,7 +60,8 @@ internal static class StartupExtensions
             client.MaxResponseContentBufferSize = 32 * 1024 * 1024;
             client.DefaultRequestHeaders.UserAgent.ParseAdd($"DaywardGallery/{WindowsInstallation.CurrentVersion}");
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-        services.AddSingleton(provider => new BingDownloaderService(provider.GetRequiredService<IHttpClientFactory>(),
+        services.AddSingleton<IBingDownloaderService>(provider => new BingDownloaderService(
+            provider.GetRequiredService<IHttpClientFactory>(),
             Path.Combine(WindowsInstallation.DataDirectory, "bing-wallpaper.json"),
             provider.GetRequiredService<ILogger<BingDownloaderService>>(), TimeProvider.System, BingMarket.GetWindowsMarket,
             provider.GetRequiredService<WallpaperLibrary>()));
@@ -71,27 +69,45 @@ internal static class StartupExtensions
 
         services.AddLogging(logging => logging.ConfigureLogging(logger));
 
-        services.AddSingleton<ISettingService>(_ => new SettingService(
-            WindowsInstallation.UserSettingsPath, WindowsInstallation.IsDevelopment,
-            WindowsInstallation.IsInstalled ? WindowsInstallation.HasStartupRegistration : null));
-        services.AddSingleton(provider => provider.GetRequiredService<ISettingService>().LoadData());
+        services.AddSettings(configuration, WindowsInstallation.UserSettingsPath,
+            WindowsInstallation.IsInstalled ? WindowsInstallation.HasStartupRegistration : null);
 
         services.AddSingleton<WallpaperLibrary>();
 
         return services.BuildServiceProvider();
     }
 
-    internal static Serilog.Core.Logger CreateLogger(string logDirectory, string environmentName)
+    internal static void AddSettings(this IServiceCollection services, IConfiguration configuration,
+        string path, Func<bool>? hasStartupRegistration = null)
+    {
+        var service = new SettingService(path, configuration.GetApplicationDefaults(), hasStartupRegistration);
+        services.AddSingleton<ISettingService>(service);
+        services.AddSingleton(_ => service.Load());
+    }
+
+    internal static ApplicationSettings GetApplicationDefaults(this IConfiguration configuration)
+    {
+        var settings = configuration.GetRequiredSection(nameof(ApplicationSettings)).Get<ApplicationSettings>()
+            ?? throw new InvalidOperationException("Application settings are missing.");
+        settings.BasePath = Environment.ExpandEnvironmentVariables(settings.BasePath);
+        return settings;
+    }
+
+    internal static IConfigurationRoot CreateConfiguration(bool isDevelopment)
     {
         var assembly = typeof(StartupExtensions).Assembly;
         var builder = new ConfigurationBuilder();
         builder.AddEmbeddedJson(assembly, "appsettings.json");
-        if (environmentName == Development)
+        if (isDevelopment)
         {
-            builder.AddEmbeddedJson(assembly, $"appsettings.{environmentName}.json");
+            builder.AddEmbeddedJson(assembly, "appsettings.Development.json");
         }
 
-        var configuration = builder.Build();
+        return builder.Build();
+    }
+
+    internal static Serilog.Core.Logger CreateLogger(string logDirectory, IConfiguration configuration)
+    {
         const string pathKey = "Serilog:WriteTo:File:Args:path";
         configuration[pathKey] = Path.Combine(logDirectory, configuration[pathKey]
             ?? throw new InvalidOperationException("The Serilog file name is missing."));

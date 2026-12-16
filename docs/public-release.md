@@ -5,7 +5,7 @@ The original review dates from 6 December 2026.
 ## Name and icon
 
 Use **Dayward Gallery** and the blue and teal landscape with an orange and yellow sun in
-[`src/logo.ico`](../src/logo.ico). The app saves Bing wallpapers and displays photos from the
+[`src/Resources/logo.ico`](../src/Resources/logo.ico). The app saves Bing wallpapers and displays photos from the
 folder the user chooses.
 
 | Surface | Name and icon |

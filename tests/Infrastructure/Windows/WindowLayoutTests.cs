@@ -1,5 +1,3 @@
-using System.Windows;
-using DaywardGallery.Infrastructure.Windows;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DaywardGallery.Tests.Infrastructure.Windows;

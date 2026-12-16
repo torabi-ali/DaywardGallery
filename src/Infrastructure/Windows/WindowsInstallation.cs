@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using DaywardGallery.Settings;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
@@ -521,7 +520,7 @@ internal sealed class WindowsInstallation : IDisposable
         {
             if (startupChoice is bool runOnStartup && !File.Exists(UserSettingsPath))
             {
-                new SettingService(UserSettingsPath).SaveStartupChoice(runOnStartup);
+                SettingService.SaveStartupChoice(UserSettingsPath, runOnStartup);
                 savedChoice = File.ReadAllBytes(UserSettingsPath);
             }
 
