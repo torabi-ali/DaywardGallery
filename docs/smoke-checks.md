@@ -64,6 +64,21 @@ the arrow keys to change the selection. Check that the rows and preview show the
 when loading finishes. The damaged JPEG must show **Preview unavailable.** Select another photo,
 hide the gallery while it loads, then reopen it. Check the selection and preview again.
 
+## Windows network and power settings
+
+1. On a test PC, mark the connection as metered. Select a new folder with a local photo.
+   Check that the photo appears and the **Refresh wallpapers** tooltip reports a pause.
+   Check that `bing-wallpaper.json` does not change and that no Bing files appear.
+2. Turn off metering. Check that the next five-minute scan downloads the available images.
+3. Turn on Energy Saver and select another test folder. Check that Bing pauses. Add a local
+   photo and wait six minutes. Check that it appears only after **Refresh wallpapers** and
+   that this manual action also checks Bing.
+4. Turn off Energy Saver. Add a photo and check that the next scheduled scan finds it.
+5. Start an automatic download with a fresh folder on an unrestricted connection. Turn on
+   metering after the first photo arrives. Allow the current request to finish. Check that
+   completed photos remain visible and no further requests start. Turn off metering and check
+   that the next scan downloads the remaining photos. Restore the original Windows settings.
+
 ## Bing downloads
 
 1. Use fresh app data. Before launch, set `ApplicationSettings.BasePath` in `appsettings.json`

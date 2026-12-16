@@ -45,7 +45,7 @@ public class BingDownloaderServiceTests
         using var factory = LoggerFactory.Create(builder => builder.ConfigureLogging(logger));
         var service = new BingDownloaderService(new TestClientFactory(handler), StatePath,
             factory.CreateLogger<BingDownloaderService>(), new TestClock(Start), () => "ja-JP",
-            new WallpaperLibrary(_db));
+            new WallpaperLibrary(_db), () => false);
         var folder = _workspace.GetPath("Wallpapers");
         await CheckAsync(service, folder);
         await CheckAsync(service, folder);
@@ -507,9 +507,86 @@ public class BingDownloaderServiceTests
         Assert.HasCount(2, Directory.GetFiles(folder));
     }
 
-    private BingDownloaderService CreateService(HttpMessageHandler handler, TimeProvider clock) =>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task PausedCheckLeavesBingDueUntilManualRefreshOrRestrictionsEnd(bool manual)
+    {
+        var paused = true;
+        var requests = 0;
+        using var handler = new StubHttpMessageHandler(_ =>
+        {
+            requests++;
+            return Archive("20261206", available: false);
+        });
+        var service = CreateService(handler, new TestClock(Start), () => paused);
+        var folder = _workspace.GetPath("Wallpapers");
+
+        Assert.AreEqual(BingDownloadResult.Paused, await CheckAsync(service, folder));
+        Assert.AreEqual(0, requests);
+        Assert.IsFalse(File.Exists(StatePath));
+
+        paused = manual;
+        await service.CheckAsync(folder, manual, CancellationToken.None);
+        Assert.IsTrue(requests > 0);
+        Assert.IsTrue(File.Exists(StatePath));
+    }
+
+    [TestMethod]
+    public async Task PauseBetweenPhotosPreservesCompletedPhotoAndPreviousCheckUntilResume()
+    {
+        var folder = Directory.CreateDirectory(_workspace.GetPath("Wallpapers")).FullName;
+        var previous = JsonSerializer.Serialize(new { Folder = folder, CheckedAt = Start.AddDays(-1), Failed = false });
+        File.WriteAllText(StatePath, previous);
+        var photos = 0;
+        var paused = false;
+        var jpeg = CreateJpeg();
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath != "/th")
+            {
+                return ArchiveWithDetails("20261206", "20261205");
+            }
+
+            paused = ++photos == 1;
+            return new HttpResponseMessage { Content = new ByteArrayContent(jpeg) };
+        });
+        var service = CreateService(handler, new TestClock(Start), () => paused);
+
+        Assert.AreEqual(BingDownloadResult.Downloaded | BingDownloadResult.Paused, await CheckAsync(service, folder));
+        Assert.AreEqual(1, photos);
+        Assert.IsTrue(File.Exists(Path.Combine(folder, "Bing-20261206.jpg")));
+        Assert.AreEqual(previous, File.ReadAllText(StatePath));
+
+        paused = false;
+        Assert.AreEqual(BingDownloadResult.Downloaded, await CheckAsync(service, folder));
+        Assert.AreEqual(2, photos);
+        Assert.IsTrue(File.Exists(Path.Combine(folder, "Bing-20261205.jpg")));
+        Assert.AreNotEqual(previous, File.ReadAllText(StatePath));
+    }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public async Task PauseStopsNextArchivePageImageOrFallback(bool available, bool tryUhd)
+    {
+        var requests = 0;
+        var limit = tryUhd ? 2 : 1;
+        using var handler = new StubHttpMessageHandler(_ => ++requests == 1
+            ? Archive("20261206", available: available)
+            : new HttpResponseMessage(HttpStatusCode.NotFound));
+        var service = CreateService(handler, new TestClock(Start), () => requests >= limit);
+
+        Assert.AreEqual(BingDownloadResult.Paused, await CheckAsync(service, _workspace.GetPath("Wallpapers")));
+        Assert.AreEqual(limit, requests);
+        Assert.IsFalse(File.Exists(StatePath));
+    }
+
+    private BingDownloaderService CreateService(HttpMessageHandler handler, TimeProvider clock,
+        Func<bool>? pauseAutomaticDownloads = null) =>
         new(new TestClientFactory(handler), StatePath, NullLogger<BingDownloaderService>.Instance, clock, () => "ja-JP",
-            new WallpaperLibrary(_db));
+            new WallpaperLibrary(_db), pauseAutomaticDownloads ?? (() => false));
 
     private static Task<BingDownloadResult> CheckAsync(BingDownloaderService service, string folder) =>
         service.CheckAsync(folder, checkNow: false, CancellationToken.None);

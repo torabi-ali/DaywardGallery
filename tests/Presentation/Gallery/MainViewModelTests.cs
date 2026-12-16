@@ -14,6 +14,23 @@ public class MainViewModelTests
     public void DeleteTemporaryDirectory() => _workspace.Dispose();
 
     [TestMethod]
+    public async Task EnergySaverSkipsScheduledScansUntilDisabled()
+    {
+        using var db = _workspace.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var folder = _workspace.GetPath("Photos");
+        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder });
+        await gallery.Initialization;
+        var photo = WritePhoto(folder, "local.jpg", DateTime.UtcNow);
+
+        await gallery.ScheduledRefreshAsync(energySaverEnabled: true);
+        Assert.AreEqual(0, gallery.TotalImageCount);
+
+        await gallery.ScheduledRefreshAsync(energySaverEnabled: false);
+        Assert.AreEqual(photo, gallery.Images.Single().Path);
+    }
+
+    [TestMethod]
     public async Task BingFailureKeepsLocalPhotosAndManualRefreshClearsRetry()
     {
         using var db = _workspace.CreateDbContext();

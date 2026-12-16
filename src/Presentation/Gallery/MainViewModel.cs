@@ -122,6 +122,9 @@ public class MainViewModel : BaseViewModel
     }
 
     // The WPF dispatcher owns the task reference and the gallery state.
+    internal Task ScheduledRefreshAsync(bool energySaverEnabled) =>
+        energySaverEnabled ? Task.CompletedTask : RefreshAsync();
+
     internal Task RefreshAsync(bool announceResult = false)
     {
         if (_refreshCancellation.IsCancellationRequested)
@@ -269,6 +272,7 @@ public class MainViewModel : BaseViewModel
                     _logger.Log(level, "Gallery refreshed with {PhotoCount} photos. Bing retry needed: {CanRetry}.",
                         TotalImageCount, bingFailed);
                     FinishRefresh(bingFailed ? "Could not get the Bing wallpaper."
+                        : bingResult.HasFlag(BingDownloadResult.Paused) ? "Bing paused by Windows network or power settings."
                         : $"Last checked at {DateTime.Now:t}", canRetry: bingFailed, succeeded: true);
                 });
             }

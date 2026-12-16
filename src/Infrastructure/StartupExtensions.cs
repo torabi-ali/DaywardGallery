@@ -64,7 +64,7 @@ internal static class StartupExtensions
             provider.GetRequiredService<IHttpClientFactory>(),
             Path.Combine(WindowsInstallation.DataDirectory, "bing-wallpaper.json"),
             provider.GetRequiredService<ILogger<BingDownloaderService>>(), TimeProvider.System, BingMarket.GetWindowsMarket,
-            provider.GetRequiredService<WallpaperLibrary>()));
+            provider.GetRequiredService<WallpaperLibrary>(), WindowsBackgroundActivity.PauseBingDownloads));
         services.AddSingleton(installation);
 
         services.AddLogging(logging => logging.ConfigureLogging(logger));

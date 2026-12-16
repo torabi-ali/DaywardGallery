@@ -12,7 +12,8 @@ using Microsoft.EntityFrameworkCore;
 namespace DaywardGallery.Services.Wallpapers;
 
 internal sealed class BingDownloaderService(IHttpClientFactory clients, string statePath,
-    ILogger<BingDownloaderService> logger, TimeProvider clock, Func<string> getMarket, WallpaperLibrary library)
+    ILogger<BingDownloaderService> logger, TimeProvider clock, Func<string> getMarket, WallpaperLibrary library,
+    Func<bool> pauseAutomaticDownloads)
     : IBingDownloaderService
 {
     internal const string ClientName = "BingWallpaper";
@@ -51,9 +52,15 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             logger.LogInformation("Checking Bing wallpapers for {Market}. Manual check: {CheckNow}.", market, checkNow);
             logger.LogDebug("Previous publication: {PreviousDate}. Backfill metadata: {BackfillMetadata}.",
                 previousDate, backfillMetadata);
-            var (result, latestDate) = await DownloadAsync(folder, market, previousDate, backfillMetadata,
+            var (result, latestDate) = await DownloadAsync(folder, market, previousDate, backfillMetadata, checkNow,
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            if (result.HasFlag(BingDownloadResult.Paused))
+            {
+                logger.LogDebug("Paused automatic Bing check due to Windows network or power settings.");
+                return result;
+            }
+
             var failed = result.HasFlag(BingDownloadResult.Failed);
             _lastCheck = new CheckState(folder, now, failed, ArchiveFilled: previous?.ArchiveFilled == true || !failed,
                 LatestPublicationDate: failed ? previousDate : latestDate ?? previousDate, Market: market,
@@ -84,7 +91,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
     }
 
     private async Task<(BingDownloadResult Result, DateOnly? LatestDate)> DownloadAsync(string folder, string market,
-        DateOnly? previousDate, bool backfillMetadata, CancellationToken cancellationToken)
+        DateOnly? previousDate, bool backfillMetadata, bool manual, CancellationToken cancellationToken)
     {
         using var client = clients.CreateClient(ClientName);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -107,8 +114,24 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
 
         return (result, latestDate);
 
+        bool ShouldPause()
+        {
+            if (manual || !pauseAutomaticDownloads())
+            {
+                return false;
+            }
+
+            result |= BingDownloadResult.Paused;
+            return true;
+        }
+
         async Task<bool> DownloadPageAsync(int offset)
         {
+            if (ShouldPause())
+            {
+                return true;
+            }
+
             try
             {
                 logger.LogDebug("Requesting Bing archive page at offset {Offset}.", offset);
@@ -142,8 +165,13 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
 
                         var canDownload = newest || !reachedPrevious;
                         var outcome = await DownloadImageAsync(client, folder, market, image, entry, dates, canDownload,
-                            timeout.Token);
+                            ShouldPause, timeout.Token);
                         result |= outcome;
+                        if (result.HasFlag(BingDownloadResult.Paused))
+                        {
+                            return true;
+                        }
+
                         logger.LogTrace("Bing entry {WallpaperDate} at offset {Offset}, index {Index}: {Outcome}.",
                             publishedOn, offset, index, outcome);
                     }
@@ -181,7 +209,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
 
     private async Task<BingDownloadResult> DownloadImageAsync(HttpClient client, string folder, string market,
         BingArchiveImage? image, JsonElement entry, HashSet<DateOnly> dates, bool canDownload,
-        CancellationToken cancellationToken)
+        Func<bool> shouldPause, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (image is null)
@@ -229,7 +257,8 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             return BingDownloadResult.Current;
         }
 
-        var download = await DownloadPhotoAsync(client, standard, image.UrlBase, existingHash, cancellationToken);
+        var download = await DownloadPhotoAsync(client, standard, image.UrlBase, existingHash, shouldPause,
+            cancellationToken);
         if (download is not { } photo)
         {
             return BingDownloadResult.Current;
@@ -280,10 +309,15 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         or OperationCanceledException or SqliteException;
 
     private async Task<(byte[] Bytes, Uri Url)?> DownloadPhotoAsync(HttpClient client, Uri standard, string? urlBase,
-        byte[]? existingHash, CancellationToken cancellationToken)
+        byte[]? existingHash, Func<bool> shouldPause, CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(urlBase) && GetBingUri(urlBase + "_UHD.jpg", "/th") is { } uhd)
         {
+            if (shouldPause())
+            {
+                return null;
+            }
+
             try
             {
                 var bytes = await GetJpegAsync(client, uhd, cancellationToken);
@@ -297,6 +331,11 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             {
                 logger.LogDebug(ex, "Could not use the UHD Bing wallpaper. Trying the standard image.");
             }
+        }
+
+        if (shouldPause())
+        {
+            return null;
         }
 
         var standardBytes = await GetJpegAsync(client, standard, cancellationToken);

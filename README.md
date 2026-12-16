@@ -62,7 +62,8 @@ type the first few letters of its displayed name. Use the Bing title when shown,
 <details>
 <summary><strong>Refresh status, missing photos, and unavailable folders</strong></summary>
 
-The app scans the folder every five minutes. Point to **Refresh wallpapers** to see the current
+The app scans the folder every five minutes unless Windows Energy Saver is on.
+Point to **Refresh wallpapers** to see the current
 status or the time of the last check.
 
 - If you delete the selected file, the next refresh selects the photo at the same position or
@@ -86,6 +87,11 @@ opens its windows on an available screen.
 The first check downloads up to **15 wallpapers** into your selected folder. After that, the app
 checks every **12 hours**, even with the gallery hidden. At startup, it catches up on missed days
 while Bing still offers those images.
+
+Automatic Bing downloads pause on metered connections and while Windows Energy Saver is on.
+They also wait while Windows determines the connection cost. A request already in progress can
+finish. The next scheduled scan resumes downloads when restrictions clear. **Refresh wallpapers**
+checks Bing immediately, even on a metered connection. This can use mobile data.
 
 If a check fails, the app tries again in about 15 minutes. To check now, choose **Retry**, press
 <kbd>Alt</kbd> + <kbd>R</kbd>, or select **Refresh wallpapers** in the gallery or tray menu.

@@ -84,7 +84,7 @@ public partial class App : Application
         _wallpaperRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
         _wallpaperRefreshTimer.Tick += (_, _) =>
         {
-            _ = viewModel.RefreshAsync();
+            _ = viewModel.ScheduledRefreshAsync(WindowsBackgroundActivity.EnergySaverEnabled());
             commands.CheckAutomatically();
         };
         _wallpaperRefreshTimer.Start();

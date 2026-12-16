@@ -230,7 +230,8 @@ Startup reports a settings error if a value has the wrong JSON type.
 
 ## Gallery scans and image loading
 
-The gallery scans the selected folder on startup, after folder changes, and every five minutes.
+The gallery scans the selected folder on startup and after folder changes. It also scans every
+five minutes unless Windows Energy Saver is on.
 Refresh from the gallery or tray, or press **Alt+R** to scan immediately. The scan lists JPEG,
 PNG, and BMP files directly in the folder. On startup, the gallery can show the selected
 folder's SQLite index while the first scan runs.
@@ -268,9 +269,18 @@ overlapping archive pages for up to 15 dates. The app keeps completed files if a
 `bing-wallpaper.json` records the check time, archive status, and latest publication date from
 the last completed check. It also tracks the Bing market and metadata backfill status.
 
-On startup and every five minutes while the app runs, the gallery checks whether Bing is due.
-Successful checks are due after 12 hours and failed checks after 15 minutes. A folder change or
-a manual refresh checks Bing immediately. The downloader reads the recent archive and stops when
+Each gallery scan checks whether Bing is due. Successful checks are due after 12 hours and
+failed checks after 15 minutes. A folder change makes the check due immediately.
+
+Before each automatic archive or image request, the downloader checks Energy Saver and the
+cost of the default Internet connection. It pauses if Energy Saver is on, the cost is metered,
+unknown or pending, or Windows reports no network. If the cost API is unsupported or inaccessible,
+the normal schedule applies. Manual refresh and Retry bypass these checks.
+
+A request in progress can finish. A pause keeps completed photos and credits and leaves
+`bing-wallpaper.json` unchanged so the next scheduled scan can retry immediately.
+
+The downloader reads the recent archive and stops when
 it reaches the last completed publication date. It checks a second page if needed to fill a
 longer gap. A failed check keeps the previous date so a retry can fill any remaining gaps.
 
