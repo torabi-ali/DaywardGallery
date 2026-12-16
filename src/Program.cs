@@ -11,6 +11,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (!StartupExtensions.IsSingleFile && args is [WindowsNotifications.DevelopmentArgument])
+        {
+            Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", "Development");
+            args = [];
+        }
         using var installation = new WindowsInstallation();
         try
         {

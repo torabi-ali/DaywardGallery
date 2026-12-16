@@ -22,6 +22,7 @@ public class MainViewModel : BaseViewModel
     private CancellationTokenSource _refreshCancellation = new();
     private Task _refreshTask;
     private bool _announceRefreshResult;
+    private string? _lastRefreshError;
     private bool _refreshSucceeded;
     private string? _loadedFolder;
     private IReadOnlyList<ImageInfo> _allImages = [];
@@ -52,8 +53,10 @@ public class MainViewModel : BaseViewModel
     public ImageInfo? PreviewPhoto => _selectedFileExists ? SelectedImage : null;
 
     public Task Initialization { get; }
+    internal bool IsRefreshing { get; private set; }
 
     internal event Action<GalleryFeedback>? AnnounceFeedback;
+    internal event Action<string, bool>? BackgroundRefreshNotification;
 
     public ImageInfo? SelectedImage
     {
@@ -118,7 +121,7 @@ public class MainViewModel : BaseViewModel
             }
         }, () => SelectedImage?.BingDetails?.Copyright is not null);
 
-        Initialization = _refreshTask = InitializeAsync(_refreshCancellation.Token);
+        Initialization = _refreshTask = RunRefreshAsync(_refreshCancellation.Token, initialize: true);
     }
 
     // The WPF dispatcher owns the task reference and the gallery state.
@@ -140,7 +143,7 @@ public class MainViewModel : BaseViewModel
         }
         if (_refreshTask.IsCompleted)
         {
-            _refreshTask = RefreshCoreAsync(_refreshCancellation.Token);
+            _refreshTask = RunRefreshAsync(_refreshCancellation.Token);
         }
 
         return _refreshTask;
@@ -180,7 +183,26 @@ public class MainViewModel : BaseViewModel
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private async Task InitializeAsync(CancellationToken cancellationToken)
+    private async Task RunRefreshAsync(CancellationToken cancellationToken, bool initialize = false)
+    {
+        IsRefreshing = true;
+        RaisePropertyChanged(nameof(IsRefreshing));
+        try
+        {
+            if (initialize)
+            {
+                await LoadCacheAsync(cancellationToken);
+            }
+            await RefreshCoreAsync(cancellationToken);
+        }
+        finally
+        {
+            IsRefreshing = false;
+            RaisePropertyChanged(nameof(IsRefreshing));
+        }
+    }
+
+    private async Task LoadCacheAsync(CancellationToken cancellationToken)
     {
         var folder = _settings.BasePath;
         _logger.LogInformation("Loading the wallpaper gallery.");
@@ -205,8 +227,6 @@ public class MainViewModel : BaseViewModel
                     ex.GetBaseException().Message);
             }
         }
-
-        await RefreshCoreAsync(cancellationToken);
     }
 
     private async Task RefreshCoreAsync(CancellationToken cancellationToken)
@@ -273,13 +293,18 @@ public class MainViewModel : BaseViewModel
                         TotalImageCount, bingFailed);
                     FinishRefresh(bingFailed ? "Could not get the Bing wallpaper."
                         : bingResult.HasFlag(BingDownloadResult.Paused) ? "Bing paused by Windows network or power settings."
-                        : $"Last checked at {DateTime.Now:t}", canRetry: bingFailed, succeeded: true);
+                        : $"Last checked at {DateTime.Now:t}", canRetry: bingFailed, succeeded: true,
+                        downloaded: bingResult.HasFlag(BingDownloadResult.Downloaded));
                 });
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 _logger.LogDebug("Gallery refresh canceled.");
-                _dispatch(() => FinishRefresh("Refresh stopped."));
+                _dispatch(() =>
+                {
+                    _announceRefreshResult = false;
+                    UpdateRefreshStatus("Refresh stopped.");
+                });
             }
             catch (Exception ex)
             {
@@ -421,13 +446,25 @@ public class MainViewModel : BaseViewModel
     }
 
     private void FinishRefresh(string status, bool canRetry = false, string? unavailableFolder = null,
-        bool succeeded = false)
+        bool succeeded = false, bool downloaded = false)
     {
         UpdateRefreshStatus(status, canRetry, unavailableFolder, succeeded);
-        if (_announceRefreshResult)
+        var manual = _announceRefreshResult;
+        _announceRefreshResult = false;
+        var error = canRetry ? unavailableFolder ?? status : null;
+        var newError = error is not null && error != _lastRefreshError;
+        _lastRefreshError = error;
+        if (manual)
         {
-            _announceRefreshResult = false;
             AnnounceFeedback?.Invoke(GalleryFeedback.Refresh);
+        }
+        if (manual || downloaded || newError)
+        {
+            var message = unavailableFolder is not null ? "Wallpaper folder unavailable. Choose a folder in Settings."
+                : downloaded && canRetry ? "Downloaded new Bing wallpapers. Some items could not be updated."
+                : downloaded ? "Downloaded new Bing wallpapers."
+                : status;
+            BackgroundRefreshNotification?.Invoke(message, canRetry);
         }
     }
 

@@ -686,6 +686,7 @@ internal sealed class WindowsInstallation : IDisposable
                 }
                 RegisterInstallation();
             }, startup);
+        WindowsNotifications.Unregister();
     }
 
     internal static void RemoveInstallation(string installed, string marker, Action unregister, Action restore,

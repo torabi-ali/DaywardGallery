@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -27,7 +27,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Version>1.3.3</Version>
+    <Version>1.4.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Authors>Ali Torabi</Authors>
     <Company>$(Authors)</Company>
@@ -47,6 +47,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="appsettings.json" LogicalName="appsettings.json" />
+    <EmbeddedResource Include="Resources/logo.png" LogicalName="logo.png" />
     <EmbeddedResource Include="appsettings.Development.json" LogicalName="appsettings.Development.json" />
     <EmbeddedResource Include="../LICENSE.txt" LogicalName="LICENSE.txt" />
     <EmbeddedResource Include="../THIRD-PARTY-NOTICES.txt" LogicalName="THIRD-PARTY-NOTICES.txt" />

@@ -2,7 +2,7 @@
 
 Dayward Gallery is a WPF application for downloading Bing wallpapers, browsing local photos,
 and setting up a Windows wallpaper or slideshow.
-`src/DaywardGallery.csproj` targets `net10.0-windows`.
+`src/DaywardGallery.csproj` targets `net10.0-windows10.0.17763.0`.
 
 The project demonstrates WPF and MVVM in a working app. Keep the code easy to follow and
 preserve existing features when simplifying it. Keep layout and window interactions in the

@@ -7,34 +7,35 @@ internal static class WindowsBackgroundActivity
     internal static bool EnergySaverEnabled() =>
         GetSystemPowerStatus(out var status) && status.SystemStatusFlag == 1;
 
-    internal static bool PauseBingDownloads()
-    {
-        if (EnergySaverEnabled())
-        {
-            return true;
-        }
+    internal static bool PauseBingDownloads() => EnergySaverEnabled() || ReadNetworkCost().Defer;
 
+    internal static (bool Defer, bool Metered) ReadNetworkCost()
+    {
         try
         {
             var manager = (INetworkCostManager)new NetworkListManager();
             // A null destination selects the default Internet connection.
             var result = manager.GetCost(out var cost, IntPtr.Zero);
-            return ShouldDeferForNetwork(result, cost);
+            return ClassifyNetworkCost(result, cost);
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException)
         {
             // Keep the normal schedule on systems without access to the cost API.
-            return false;
+            return default;
         }
     }
 
-    internal static bool ShouldDeferForNetwork(int result, uint cost)
+    internal static (bool Defer, bool Metered) ClassifyNetworkCost(int result, uint cost)
     {
         const int pending = unchecked((int)0x8000000A);
         const int noNetwork = unchecked((int)0x800704C6);
         const uint costLevelMask = 0xffff;
         const uint unrestricted = 1;
-        return result is pending or noNetwork || (result == 0 && (cost & costLevelMask) != unrestricted);
+        const uint fixedCost = 2;
+        const uint variableCost = 4;
+        var level = cost & costLevelMask;
+        return (result is pending or noNetwork || (result == 0 && level != unrestricted),
+            result == 0 && level is fixedCost or variableCost);
     }
 
     [ComImport, Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B")]

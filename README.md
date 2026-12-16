@@ -18,7 +18,7 @@
 
 <p align="center">
   <strong><a href="https://github.com/torabi-ali/DaywardGallery/releases/latest">Download for Windows x64</a></strong>
-  &nbsp; · &nbsp; <a href="docs/release-notes/1.3.3.md">What’s new in 1.3.3</a>
+  &nbsp; · &nbsp; <a href="docs/release-notes/1.4.0.md">What’s new in 1.4.0</a>
   &nbsp; · &nbsp; <a href="docs/development.md">Developer guide</a>
   &nbsp; · &nbsp; <a href="https://github.com/torabi-ali/DaywardGallery/issues">Report an issue</a>
 </p>
@@ -33,6 +33,9 @@
    You can keep the quotes that File Explorer adds with **Copy as path**.
 3. **Set your wallpaper.** Select a photo to preview it, then choose **Set as wallpaper** or press
    <kbd>Alt</kbd> + <kbd>S</kbd>.
+
+In **Settings**, choose **Reset to defaults** to review the default folder, sign-in preference,
+and automatic update setting. Choose **Save** to apply them or **Cancel** to keep your saved settings.
 
 ## Set up a Windows slideshow
 
@@ -112,12 +115,20 @@ Bing still lists them and the JPEG matches.
 
 ## Use the system tray
 
+A blue ellipsis appears when a gallery refresh or update check takes more than a second.
+A green arrow marks an app update. A small gold dot means Windows Energy Saver is on or
+the connection is metered. Hover over the icon to see which conditions apply.
+
 **Double-click** the tray icon to hide or restore the gallery. **Right-click** to open the menu.
 A single left-click has no effect. The title bar **X** and **Hide to tray** keep the app running.
 
 - Point to the icon to check the refresh status.
 - Choose **More > Open wallpapers folder** to browse your files.
 - Choose **Exit** to stop the app. Open it again from the Start menu.
+
+When the gallery is hidden, minimized, or inactive, Windows can notify you about new Bing
+wallpapers, refresh errors, manual refresh results, and app updates. Press **Win+N** to
+review missed notifications. Select a notification to open the gallery.
 
 <details>
 <summary><strong>Sign-in, hidden icons, and keyboard access</strong></summary>

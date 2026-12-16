@@ -36,6 +36,9 @@ internal sealed class AppMenuCommands : BaseViewModel
     public bool IsInstalled => WindowsInstallation.IsInstalled;
     public Version InstalledVersion => WindowsInstallation.CurrentVersion;
     public string UpdateMenuText => "Chec_k for app updates";
+    internal bool IsBusy => _gallery.IsRefreshing || _maintenanceStage == MaintenanceStage.Checking;
+    internal bool IsUpdating => _maintenanceStage is MaintenanceStage.Downloading or MaintenanceStage.Verifying
+        or MaintenanceStage.WaitingForSettings or MaintenanceStage.Restarting;
     public string? UpdateStatus
     {
         get => _maintenanceStage switch
@@ -94,7 +97,7 @@ internal sealed class AppMenuCommands : BaseViewModel
         Update = new(async () => await UpdateAsync(automatic: false), CanManage);
         gallery.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(MainViewModel.RefreshStatus))
+            if (args.PropertyName is nameof(MainViewModel.RefreshStatus) or nameof(MainViewModel.IsRefreshing))
             {
                 RaisePropertyChanged(nameof(Status));
             }

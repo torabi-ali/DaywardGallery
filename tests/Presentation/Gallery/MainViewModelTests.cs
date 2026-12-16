@@ -14,6 +14,89 @@ public class MainViewModelTests
     public void DeleteTemporaryDirectory() => _workspace.Dispose();
 
     [TestMethod]
+    public async Task BackgroundRefreshReportsDownloadsAndNewFailuresOnceUntilRecovery()
+    {
+        using var db = _workspace.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var downloader = new TestDownloader();
+        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = _workspace.GetPath("Photos") },
+            bingDownloader: downloader);
+        await gallery.Initialization;
+        List<(string Message, bool Warning)> notifications = [];
+        gallery.BackgroundRefreshNotification += (message, warning) => notifications.Add((message, warning));
+
+        await gallery.ScheduledRefreshAsync(false);
+        downloader.Result = BingDownloadResult.MetadataUpdated;
+        await gallery.ScheduledRefreshAsync(false);
+        downloader.Result = BingDownloadResult.Paused;
+        await gallery.ScheduledRefreshAsync(false);
+        Assert.IsEmpty(notifications);
+
+        downloader.Result = BingDownloadResult.Downloaded | BingDownloadResult.Failed;
+        await gallery.ScheduledRefreshAsync(false);
+        downloader.Result = BingDownloadResult.Failed;
+        await gallery.ScheduledRefreshAsync(false);
+        Assert.AreEqual(("Downloaded new Bing wallpapers. Some items could not be updated.", true),
+            notifications.Single());
+
+        await gallery.RefreshAsync(announceResult: true);
+        Assert.HasCount(2, notifications);
+        downloader.Result = BingDownloadResult.Downloaded;
+        await gallery.ScheduledRefreshAsync(false);
+        Assert.AreEqual(("Downloaded new Bing wallpapers.", false), notifications.Last());
+        downloader.Result = BingDownloadResult.Failed;
+        await gallery.ScheduledRefreshAsync(false);
+        Assert.HasCount(4, notifications);
+        Assert.AreEqual(("Could not get the Bing wallpaper.", true), notifications.Last());
+    }
+
+    [TestMethod]
+    public async Task ManualRefreshReportsSuccessAndRepeatedFolderErrorsStayQuietOnSchedule()
+    {
+        using var db = _workspace.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var settings = new ApplicationSettings { BasePath = _workspace.GetPath("Photos") };
+        var gallery = CreateViewModel(db, settings);
+        await gallery.Initialization;
+        List<string> messages = [];
+        gallery.BackgroundRefreshNotification += (message, _) => messages.Add(message);
+        await gallery.RefreshAsync(announceResult: true);
+        Assert.AreEqual(gallery.RefreshStatus, messages.Single());
+
+        settings.BasePath = WritePhoto(settings.BasePath, "file.jpg", DateTime.UtcNow);
+        await gallery.ScheduledRefreshAsync(false);
+        await gallery.ScheduledRefreshAsync(false);
+        Assert.HasCount(2, messages);
+        Assert.AreEqual("Wallpaper folder unavailable. Choose a folder in Settings.", messages.Last());
+    }
+
+    [TestMethod]
+    public async Task BusyStateClearsAfterSuccessfulAndFailedScans()
+    {
+        using var db = _workspace.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var settings = new ApplicationSettings { BasePath = _workspace.GetPath("Photos") };
+        var gallery = CreateViewModel(db, settings);
+        await gallery.Initialization;
+        Assert.IsFalse(gallery.IsRefreshing);
+        List<bool> states = [];
+        gallery.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MainViewModel.IsRefreshing))
+            {
+                states.Add(gallery.IsRefreshing);
+            }
+        };
+
+        await gallery.RefreshAsync();
+        settings.BasePath = WritePhoto(settings.BasePath, "file.jpg", DateTime.UtcNow);
+        await gallery.RefreshAsync();
+
+        Assert.IsTrue(gallery.CanRetryRefresh);
+        CollectionAssert.AreEqual(new[] { true, false, true, false }, states);
+    }
+
+    [TestMethod]
     public async Task EnergySaverSkipsScheduledScansUntilDisabled()
     {
         using var db = _workspace.CreateDbContext();
@@ -300,6 +383,14 @@ public class MainViewModelTests
         Action<string>? apply = null, Func<string, Task>? open = null, IBingDownloaderService? bingDownloader = null) =>
         new(settings, new WallpaperLibrary(db), NullLogger<MainViewModel>.Instance, action => action(),
             apply ?? (_ => { }), open, bingDownloader);
+
+    private sealed class TestDownloader : IBingDownloaderService
+    {
+        public BingDownloadResult Result { get; set; }
+
+        public Task<BingDownloadResult> CheckAsync(string folder, bool checkNow, CancellationToken cancellationToken) =>
+            Task.FromResult(Result);
+    }
 
     private sealed class RetryBingDownloader : IBingDownloaderService
     {

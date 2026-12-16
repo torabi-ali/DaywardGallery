@@ -12,7 +12,7 @@ public class WindowsBackgroundActivityTests
     [DataRow(0x20001u, false)]
     public void OnlyUnrestrictedCostAllowsAutomaticRequests(uint cost, bool defer)
     {
-        Assert.AreEqual(defer, WindowsBackgroundActivity.ShouldDeferForNetwork(0, cost));
+        Assert.AreEqual(defer, WindowsBackgroundActivity.ClassifyNetworkCost(0, cost).Defer);
     }
 
     [TestMethod]
@@ -21,6 +21,17 @@ public class WindowsBackgroundActivityTests
     [DataRow(unchecked((int)0x80070032), false)] // ERROR_NOT_SUPPORTED
     public void TemporaryNetworkErrorsDeferAutomaticRequests(int result, bool defer)
     {
-        Assert.AreEqual(defer, WindowsBackgroundActivity.ShouldDeferForNetwork(result, 0));
+        Assert.AreEqual((defer, false), WindowsBackgroundActivity.ClassifyNetworkCost(result, 0));
+    }
+
+    [TestMethod]
+    [DataRow(0u, false)]
+    [DataRow(1u, false)]
+    [DataRow(2u, true)]
+    [DataRow(4u, true)]
+    [DataRow(0x20002u, true)]
+    public void OnlyFixedAndVariableCostsShowAsMetered(uint cost, bool metered)
+    {
+        Assert.AreEqual(metered, WindowsBackgroundActivity.ClassifyNetworkCost(0, cost).Metered);
     }
 }

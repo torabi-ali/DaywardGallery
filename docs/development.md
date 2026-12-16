@@ -32,6 +32,15 @@ Only the published single-file executable can install the app. Each data folder 
 Launching the executable again without arguments asks that instance to show the gallery.
 An automatic launch at sign-in leaves the gallery hidden.
 
+The Windows target framework exposes `Windows.UI.Notifications` without a separate app runtime.
+On the first background notification, the app registers its name, icon, and URI protocol under
+`HKCU\Software\Classes`. A click launches the executable without forwarding URI data.
+Development launches use `--open-dev-gallery` to select the development profile before activation.
+Each development data folder has its own notification identity and protocol. This lets Debug
+and Release builds open the correct gallery when both run at the same time.
+Source builds remove their separate notification registrations and history on exit.
+Installed builds keep them until uninstall. Windows controls banner visibility.
+
 | App | App data folder | Default wallpaper folder |
 | --- | --- | --- |
 | Dayward Gallery | `%LOCALAPPDATA%\DaywardGallery` | `%USERPROFILE%\Pictures\DaywardGallery` |

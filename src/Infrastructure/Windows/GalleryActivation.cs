@@ -18,9 +18,14 @@ internal sealed class GalleryActivation(string pipeName)
     {
         using var identity = WindowsIdentity.GetCurrent();
         using var process = Process.GetCurrentProcess();
-        var dataPath = Path.GetFullPath(WindowsInstallation.DataDirectory).ToUpperInvariant();
-        var profile = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(dataPath)));
+        var profile = ProfileId(WindowsInstallation.DataDirectory);
         return new($"DaywardGallery-{identity.User!.Value}-{process.SessionId}-{profile}");
+    }
+
+    internal static string ProfileId(string dataDirectory)
+    {
+        var dataPath = Path.GetFullPath(dataDirectory).ToUpperInvariant();
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(dataPath)));
     }
 
     public bool TryRequest(int timeoutMilliseconds, bool uninstall = false)

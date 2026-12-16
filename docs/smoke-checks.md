@@ -147,8 +147,21 @@ hide the gallery while it loads, then reopen it. Check the selection and preview
    the X is centered in the icon column and that the full row highlights when you point to it.
    Confirm that only installed builds show **More > Check for app updates**.
    Check that the tray menu has no **Uninstall** action in any build.
-2. With the gallery hidden, refresh from the tray. Check the notification and the last-check
-   time in the tooltip. Use **Exit** and confirm the icon and process are gone.
+2. With the gallery hidden, refresh from the tray. Check the last-check time in the tooltip.
+   For a refresh longer than one second, check that a blue ellipsis appears and then clears.
+   Toggle Energy Saver and metering separately and together. Check that the gold dot and
+   tooltip follow both settings without a refresh. During an app update, check that the green
+   arrow replaces the ellipsis and the gold dot stays visible if either setting is on.
+   Press **Win+N** and check for one notification with the app name and icon. Select it and
+   confirm the same gallery and selection return. Repeat while minimized and behind another
+   window. Refresh in the active gallery and check that Windows shows no duplicate.
+   Check that a new Bing download causes a background notification and an unchanged scan
+   stays quiet. When Windows notifications for the app are disabled, check that no balloon
+   appears. Restore the original Windows setting. Use **Exit** and confirm the icon and
+   process are gone. For an installed copy, select a missed notification to reopen the app.
+   Run Debug and Release with the development profile at the same time. Hide both galleries
+   and refresh each from the tray. Select the Debug notification and confirm only Debug opens.
+   Exit Debug, then select the Release notification and confirm Release opens.
 3. Restart the app. Check keyboard navigation and Narrator in the gallery and Settings.
    Narrator should announce the list name, the displayed title or filename and date, input
    labels, folder errors, and action results. At minimum size, use Tab to reach long captions

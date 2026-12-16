@@ -65,20 +65,17 @@ public partial class App : Application
         window.RefreshButton.Command = commands.Refresh;
         window.InputBindings.Add(new KeyBinding(commands.WallpaperSetup, Key.E, ModifierKeys.Alt));
         window.InputBindings.Add(new KeyBinding(commands.Refresh, Key.R, ModifierKeys.Alt));
-        _trayIcon = new TrayIcon(commands);
+        _trayIcon = new TrayIcon(commands, () => ShowWindow(window), _logger);
         _activationStop = new CancellationTokenSource();
         _ = GalleryActivation.ForCurrentProcess().ListenAsync(
             () => Dispatcher.BeginInvoke(() => ShowWindow(window)),
             _logger, _activationStop.Token,
             () => Dispatcher.BeginInvoke(async () => await commands.UninstallAsync()));
-        viewModel.AnnounceFeedback += feedback =>
+        viewModel.BackgroundRefreshNotification += (message, warning) =>
         {
-            if (feedback == GalleryFeedback.Refresh && !window.IsActive
-                && _wallpaperRefreshTimer is { IsEnabled: true })
+            if (!window.IsActive && _wallpaperRefreshTimer is { IsEnabled: true })
             {
-                var message = viewModel.UnavailableFolder is null ? viewModel.RefreshStatus
-                    : "Wallpaper folder unavailable. Choose a folder in Settings.";
-                _trayIcon?.ShowNotification(message, warning: viewModel.CanRetryRefresh);
+                ShowNotification(message, warning);
             }
         };
         _wallpaperRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
@@ -186,7 +183,7 @@ public partial class App : Application
             _logger.LogWarning(ex, "Could not save the tray hint state.");
         }
         const string trayHint = "Double-click the Dayward Gallery icon in the system tray or hidden icons to reopen it.";
-        _trayIcon?.ShowNotification(WindowsInstallation.IsInstalled
+        ShowNotification(WindowsInstallation.IsInstalled
             ? $"{trayHint} You can also open it from Start." : trayHint, warning: false);
     }
 
