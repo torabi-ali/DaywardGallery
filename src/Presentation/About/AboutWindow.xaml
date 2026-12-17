@@ -2,7 +2,9 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:ClassModifier="internal"
-        FontFamily="{DynamicResource DaywardFont}" FontSize="14" UseLayoutRounding="True" MinHeight="300"
+        Style="{DynamicResource {x:Type Window}}"
+        FontFamily="{DynamicResource DaywardFont}" FontSize="{DynamicResource WindowFontSize}"
+        UseLayoutRounding="True" MinHeight="{DynamicResource WindowMinHeight}"
         Width="600" Height="460" MinWidth="320"
         FocusManager.FocusedElement="{Binding ElementName=LicenseTabs}">
     <Window.Resources>
@@ -10,12 +12,6 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="../Styles/WindowStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="LicenseText" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                <Setter Property="IsReadOnly" Value="True" />
-                <Setter Property="Padding" Value="10,8,16,8" />
-                <Setter Property="TextWrapping" Value="Wrap" />
-                <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
-            </Style>
         </ResourceDictionary>
     </Window.Resources>
     <Window.CommandBindings>
@@ -32,19 +28,21 @@
         </Grid.RowDefinitions>
         <StackPanel Margin="0,0,0,8">
             <TextBlock x:Name="ProductLabel" Style="{StaticResource Heading}" />
-            <TextBlock x:Name="VersionLabel" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" />
+            <TextBlock x:Name="VersionLabel" Style="{StaticResource DescriptionText}" />
         </StackPanel>
         <TabControl x:Name="LicenseTabs" Grid.Row="1" AutomationProperties.Name="Licenses">
             <TabItem Header="_App license">
-                <TextBox x:Name="AppLicense" Style="{StaticResource LicenseText}"
+                <TextBox x:Name="AppLicense" IsReadOnly="True" Padding="10,8,16,8"
+                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                          AutomationProperties.Name="App license text" />
             </TabItem>
             <TabItem Header="_Third-party notices">
-                <TextBox x:Name="ThirdPartyNotices" Style="{StaticResource LicenseText}"
+                <TextBox x:Name="ThirdPartyNotices" IsReadOnly="True" Padding="10,8,16,8"
+                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                          AutomationProperties.Name="Third-party notices text" />
             </TabItem>
         </TabControl>
         <Button Grid.Row="2" Content="_Close" Command="Close" HorizontalAlignment="Right"
-                Margin="0,8,0,0" MinWidth="84" />
+                Margin="{StaticResource SpaceAbove}" MinWidth="84" />
     </Grid>
 </Window>

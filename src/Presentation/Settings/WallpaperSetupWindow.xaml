@@ -3,7 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         FocusManager.FocusedElement="{Binding ElementName=FolderPath}"
         Title="Dayward Gallery settings"
-        FontFamily="{DynamicResource DaywardFont}" FontSize="14" UseLayoutRounding="True" MinHeight="300"
+        Style="{DynamicResource {x:Type Window}}"
+        FontFamily="{DynamicResource DaywardFont}" FontSize="{DynamicResource WindowFontSize}"
+        UseLayoutRounding="True" MinHeight="{DynamicResource WindowMinHeight}"
         Width="560" Height="610" MinWidth="380">
     <Window.Resources>
         <ResourceDictionary>
@@ -16,17 +18,18 @@
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="8" />
                 <Setter Property="Padding" Value="14,12" />
-                <Setter Property="Margin" Value="0,8,0,0" />
+                <Setter Property="Margin" Value="{StaticResource SpaceAbove}" />
             </Style>
-            <Style x:Key="SetupFeedback" TargetType="TextBlock">
-                <Setter Property="TextWrapping" Value="Wrap" />
-                <Setter Property="Margin" Value="0,8,0,0" />
-                <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
-                <Style.Triggers>
-                    <Trigger Property="Text" Value="">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                    </Trigger>
-                </Style.Triggers>
+            <Style x:Key="SectionIcon" TargetType="TextBlock" BasedOn="{StaticResource ActionIcon}">
+                <Setter Property="VerticalAlignment" Value="Top" />
+                <Setter Property="Margin" Value="0,3,12,0" />
+                <Setter Property="Width" Value="20" />
+            </Style>
+            <Style x:Key="SectionDescription" TargetType="TextBlock" BasedOn="{StaticResource DescriptionText}">
+                <Setter Property="Margin" Value="0,4,0,10" />
+            </Style>
+            <Style x:Key="SetupFeedback" TargetType="TextBlock" BasedOn="{StaticResource FeedbackText}">
+                <Setter Property="Margin" Value="{StaticResource SpaceAbove}" />
             </Style>
         </ResourceDictionary>
     </Window.Resources>
@@ -39,70 +42,86 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="0,0,8,0">
-                <Label Target="{Binding ElementName=FolderPath}" Content="_Wallpaper folder"
-                       Padding="0,0,0,8" FontSize="20" FontWeight="SemiBold" />
-                <TextBox x:Name="FolderPath" Text="{Binding WallpaperFolder, UpdateSourceTrigger=PropertyChanged}"
-                         AutomationProperties.Name="Wallpaper folder"
-                         AutomationProperties.HelpText="{Binding FolderError}"
-                         ToolTip="{Binding WallpaperFolder}" />
-                <TextBlock x:Name="FolderFeedback" Style="{StaticResource SetupFeedback}"
-                           Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                           Text="{Binding FolderError, TargetNullValue='', NotifyOnTargetUpdated=True}"
-                           TargetUpdated="FolderFeedbackUpdated" />
-                <WrapPanel Margin="0,8,0,0">
-                    <Button Click="BrowseFolder" Margin="0,0,8,4" AutomationProperties.Name="Browse">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8B7;" Style="{StaticResource ActionIcon}" Margin="0,0,8,0" />
-                            <AccessText Text="_Browse…" />
+        <ScrollViewer x:Name="Sections" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="{StaticResource SpaceAfter}">
+                <Border Style="{StaticResource SettingsSection}" Margin="0">
+                    <DockPanel>
+                        <TextBlock Text="&#xE8B7;" Style="{StaticResource SectionIcon}" />
+                        <StackPanel>
+                            <Label Target="{Binding ElementName=FolderPath}" Content="_Wallpaper folder"
+                                   Padding="0" FontSize="16" FontWeight="SemiBold" />
+                            <TextBlock Text="The gallery shows photos from this folder and saves Bing wallpapers here."
+                                       Style="{StaticResource SectionDescription}" />
+                            <TextBox x:Name="FolderPath"
+                                     Text="{Binding WallpaperFolder, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="Wallpaper folder"
+                                     AutomationProperties.HelpText="{Binding FolderError}"
+                                     ToolTip="{Binding WallpaperFolder}" />
+                            <TextBlock x:Name="FolderFeedback" Style="{StaticResource SetupFeedback}"
+                                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                       Text="{Binding FolderError, TargetNullValue='', NotifyOnTargetUpdated=True}"
+                                       TargetUpdated="FolderFeedbackUpdated" />
+                            <WrapPanel Margin="{StaticResource SpaceAbove}">
+                                <Button Click="BrowseFolder" Margin="0,0,8,0" AutomationProperties.Name="Browse">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE8B7;" Style="{StaticResource LabeledActionIcon}" />
+                                        <AccessText Text="_Browse…" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{Binding CopyPathCommand}" AutomationProperties.Name="Copy path">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE8C8;" Style="{StaticResource LabeledActionIcon}" />
+                                        <AccessText Text="_Copy path" />
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
                         </StackPanel>
-                    </Button>
-                    <Button Command="{Binding CopyPathCommand}" Margin="0,0,0,4" AutomationProperties.Name="Copy path">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8C8;" Style="{StaticResource ActionIcon}" Margin="0,0,8,0" />
-                            <AccessText Text="_Copy path" />
-                        </StackPanel>
-                    </Button>
-                </WrapPanel>
-                <TextBlock Text="The gallery shows photos in this folder and saves new Bing wallpapers here."
-                           TextWrapping="Wrap" Style="{StaticResource SecondaryText}" Margin="0,4,0,4" />
-
-                <Border Style="{StaticResource SettingsSection}">
-                    <StackPanel>
-                        <TextBlock Text="Windows slideshow" FontSize="16" FontWeight="SemiBold" />
-                        <TextBlock Text="This saves your changes. In Windows, select Slideshow and choose this folder."
-                                   TextWrapping="Wrap" Margin="0,4,0,10" Style="{StaticResource SecondaryText}" />
-                        <Button Command="{Binding OpenBackgroundSettingsCommand}"
-                                AutomationProperties.Name="Open Windows Background settings"
-                                Style="{DynamicResource DaywardActionButton}" HorizontalAlignment="Left">
-                            <AccessText TextWrapping="Wrap">_Open Windows Background settings</AccessText>
-                        </Button>
-                    </StackPanel>
+                    </DockPanel>
                 </Border>
 
                 <Border Style="{StaticResource SettingsSection}">
-                    <StackPanel>
-                        <TextBlock Text="Startup and updates" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6" />
-                        <CheckBox x:Name="StartAtSignIn" Content="Start when I sign _in"
-                                  IsChecked="{Binding RunOnStartup, UpdateSourceTrigger=PropertyChanged}" />
-                        <CheckBox x:Name="AutoUpdate" Margin="0,6,0,0"
-                                  IsChecked="{Binding AutomaticUpdates, UpdateSourceTrigger=PropertyChanged}">
-                            <AccessText TextWrapping="Wrap">Automatically _update Dayward Gallery</AccessText>
-                        </CheckBox>
-                        <TextBlock x:Name="UpdateHelp"
-                                   Text="Manual checks also install updates. The app restarts after each update."
-                                   Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="28,2,0,0" />
-                        <StackPanel x:Name="UpdateControls" DataContext="{x:Null}" Margin="0,10,0,0">
-                            <WrapPanel>
-                                <Button Content="{Binding UpdateMenuText}" Command="{Binding Update}" />
-                                <TextBlock Text="{Binding InstalledVersion, StringFormat=Version {0}}"
-                                           Margin="12,0,0,0" VerticalAlignment="Center" />
-                            </WrapPanel>
-                            <TextBlock Text="{Binding UpdateStatus, TargetNullValue='', NotifyOnTargetUpdated=True}"
-                                       Style="{StaticResource SetupFeedback}" TargetUpdated="UpdateFeedbackChanged" />
+                    <DockPanel>
+                        <TextBlock Text="&#xE786;" Style="{StaticResource SectionIcon}" />
+                        <StackPanel>
+                            <TextBlock Text="Windows slideshow" Style="{StaticResource SectionHeading}" />
+                            <TextBlock Style="{StaticResource SectionDescription}">
+                                Dayward Gallery saves your changes before opening Windows Background settings.
+                                Select Slideshow there and choose this folder.
+                            </TextBlock>
+                            <Button Command="{Binding OpenBackgroundSettingsCommand}"
+                                    AutomationProperties.Name="Open Windows Background settings"
+                                    Style="{DynamicResource DaywardActionButton}" HorizontalAlignment="Left">
+                                <AccessText TextWrapping="Wrap">_Open Windows Background settings</AccessText>
+                            </Button>
                         </StackPanel>
-                    </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Border Style="{StaticResource SettingsSection}">
+                    <DockPanel>
+                        <TextBlock Text="&#xE895;" Style="{StaticResource SectionIcon}" />
+                        <StackPanel>
+                            <TextBlock Text="Startup and updates" Style="{StaticResource SectionHeading}" />
+                            <TextBlock x:Name="UpdateHelp"
+                                       Text="Dayward Gallery restarts after installing an update, even when automatic updates are off."
+                                       Style="{StaticResource SectionDescription}" />
+                            <CheckBox x:Name="StartAtSignIn" Content="Start when I sign _in"
+                                      IsChecked="{Binding RunOnStartup, UpdateSourceTrigger=PropertyChanged}" />
+                            <CheckBox x:Name="AutoUpdate" Margin="0,6,0,0"
+                                      IsChecked="{Binding AutomaticUpdates, UpdateSourceTrigger=PropertyChanged}">
+                                <AccessText TextWrapping="Wrap">Automatically _update Dayward Gallery</AccessText>
+                            </CheckBox>
+                            <StackPanel x:Name="UpdateControls" DataContext="{x:Null}" Margin="0,10,0,0">
+                                <WrapPanel>
+                                    <Button x:Name="UpdateButton" Content="{Binding UpdateMenuText}" Command="{Binding Update}" />
+                                    <TextBlock Text="{Binding InstalledVersion, StringFormat=Version {0}}"
+                                               Margin="12,0,0,0" VerticalAlignment="Center" />
+                                </WrapPanel>
+                                <TextBlock Text="{Binding UpdateStatus, TargetNullValue='', NotifyOnTargetUpdated=True}"
+                                           Style="{StaticResource SetupFeedback}" TargetUpdated="UpdateFeedbackChanged" />
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
                 </Border>
             </StackPanel>
         </ScrollViewer>
@@ -113,8 +132,9 @@
                        TargetUpdated="StatusUpdated" />
         </ScrollViewer>
         <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,12,8,0">
-            <Button Content="_Reset to defaults" Command="{Binding ResetCommand}" Margin="0,0,8,0" />
-            <Button Content="_Save" Command="{Binding SaveCommand}" IsDefault="True" MinWidth="80" Margin="0,0,8,0" />
+            <Button Content="_Reset to defaults" Command="{Binding ResetCommand}" Margin="{StaticResource SpaceAfter}" />
+            <Button Content="_Save" Command="{Binding SaveCommand}" IsDefault="True" MinWidth="80"
+                    Margin="{StaticResource SpaceAfter}" />
             <Button Content="Ca_ncel" Command="{Binding CancelCommand}" MinWidth="80" />
         </WrapPanel>
     </Grid>

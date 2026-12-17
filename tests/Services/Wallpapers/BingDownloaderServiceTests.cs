@@ -388,7 +388,8 @@ public class BingDownloaderServiceTests
 
         Assert.AreEqual(existing, viewModel.SelectedImage?.Path);
         Assert.IsTrue(viewModel.CanRetryRefresh);
-        Assert.AreEqual("Could not get the Bing wallpaper.", viewModel.GalleryRefreshStatus);
+        Assert.AreEqual("Downloaded new Bing wallpapers. Some updates failed.",
+            viewModel.GalleryRefreshStatus);
         Assert.HasCount(2, viewModel.Images);
         Assert.IsTrue(viewModel.Images.Any(image => image.Name == "Bing-20261205.jpg"));
 
@@ -495,7 +496,10 @@ public class BingDownloaderServiceTests
         Assert.AreEqual("A winter morning", viewModel.SelectedImage?.BingDetails?.Title);
         Assert.AreEqual(ImageUrl, viewModel.SelectedImage?.BingDetails?.ImageUrl?.PathAndQuery);
         Assert.IsTrue(viewModel.CopyBingCopyrightCommand.CanExecute(null));
+        List<string> notifications = [];
+        viewModel.NotificationRequested += notifications.Add;
         viewModel.CopyBingCopyrightCommand.Execute(null);
+        Assert.AreEqual("Copyright text copied.", notifications.Single());
         Assert.AreEqual(viewModel.SelectedImage!.BingDetails!.Copyright, copied);
         var unmatched = viewModel.Images.Single(image => image.Path == differentPhoto);
         Assert.IsNull(unmatched.BingDetails);

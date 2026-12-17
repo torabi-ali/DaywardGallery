@@ -15,7 +15,8 @@ internal sealed class WallpaperImage : Image
 
     public static readonly DependencyProperty PhotoProperty = DependencyProperty.Register(
         nameof(Photo), typeof(ImageInfo), typeof(WallpaperImage),
-        new PropertyMetadata(null, (sender, _) => ((WallpaperImage)sender).Reload()));
+        new PropertyMetadata(null, (sender, args) =>
+            ((WallpaperImage)sender).OnPhotoChanged((ImageInfo?)args.OldValue)));
 
     public static readonly DependencyProperty LoadFailedProperty = DependencyProperty.Register(
         nameof(LoadFailed), typeof(bool), typeof(WallpaperImage));
@@ -33,12 +34,34 @@ internal sealed class WallpaperImage : Image
     }
 
     public int DecodePixelWidth { get; set; }
+    public event EventHandler? PhotoFileChanged;
 
     public WallpaperImage() => IsVisibleChanged += (_, _) => Reload();
+
+    private void OnPhotoChanged(ImageInfo? previous)
+    {
+        // A rescan can replace the row or its credits without changing the image file.
+        if (previous is null || Photo is not { } photo
+            || previous.Path != photo.Path || previous.ModifiedUtc != photo.ModifiedUtc)
+        {
+            PhotoFileChanged?.Invoke(this, EventArgs.Empty);
+        }
+        else if (Source is not null)
+        {
+            return;
+        }
+
+        Reload();
+    }
 
     private async void Reload()
     {
         var request = ++_request;
+        var width = DecodePixelWidth;
+        if (width == 0)
+        {
+            GalleryFade.Stop(this);
+        }
         Source = null;
         LoadFailed = false;
         if (!IsVisible || Photo is not { } photo)
@@ -46,7 +69,6 @@ internal sealed class WallpaperImage : Image
             return;
         }
 
-        var width = DecodePixelWidth;
         var slots = width == 0 ? PreviewSlot : ThumbnailSlots;
         await slots.WaitAsync();
         try
@@ -62,6 +84,10 @@ internal sealed class WallpaperImage : Image
             {
                 Source = bitmap;
                 LoadFailed = bitmap is null;
+                if (width == 0 && bitmap is not null)
+                {
+                    GalleryFade.Start(this);
+                }
             }
         }
         finally

@@ -18,7 +18,7 @@
 
 <p align="center">
   <strong><a href="https://github.com/torabi-ali/DaywardGallery/releases/latest">Download for Windows x64</a></strong>
-  &nbsp; · &nbsp; <a href="docs/release-notes/1.4.0.md">What’s new in 1.4.0</a>
+  &nbsp; · &nbsp; <a href="docs/release-notes/1.4.1.md">What’s new in 1.4.1</a>
   &nbsp; · &nbsp; <a href="docs/development.md">Developer guide</a>
   &nbsp; · &nbsp; <a href="https://github.com/torabi-ali/DaywardGallery/issues">Report an issue</a>
 </p>
@@ -54,6 +54,17 @@ supported file, even while the list is loading.
 Scroll or use the arrow keys to see more photos. To jump to a loaded photo, focus the list and
 type the first few letters of its displayed name. Use the Bing title when shown, otherwise the filename.
 
+Previews and brief confirmation messages fade in when Windows animation effects are on.
+Thumbnails appear immediately after loading.
+
+Double-click the preview or press Tab to reach **Expand photo** and press Enter. The whole photo
+fits inside the gallery window. Use **Zoom in** and **Zoom out**, or hold **Ctrl** and turn
+the mouse wheel over the photo. Drag the photo or use the arrow keys while a viewer button
+has focus to see areas outside the window. Select **Fit** to see the whole photo again.
+Select **Back** or press **Escape** to return to the list.
+If a refresh adds photos or updates credits, the expanded photo keeps its zoom and position.
+If the selected file disappears, the gallery returns to the list.
+
 | Shortcut | Action |
 | :--- | :--- |
 | <kbd>Alt</kbd> + <kbd>S</kbd> | Set the selected photo as wallpaper |
@@ -71,7 +82,10 @@ status or the time of the last check.
 
 - If you delete the selected file, the next refresh selects the photo at the same position or
   the last remaining photo.
-- If the folder is empty, the gallery shows its path and the supported formats.
+- If the folder is empty, add JPEG, PNG, or BMP files to the path shown and press **Alt+R**.
+  You can also select **Choose folder…**. If the Bing check fails, select **Retry** to check again.
+- If a refresh fails while photos are visible, the warning stays below the gallery until
+  the next check, even when a photo is expanded. Choose **Retry** to check now.
 - If the folder is unavailable, reconnect it and choose **Retry**, or select **Choose folder…**.
 
 </details>
@@ -105,7 +119,8 @@ If a check fails, the app tries again in about 15 minutes. To check now, choose 
 Select a photo to see its date and any title, caption, credit, and publication date from Bing.
 If the title is missing or reads `Info`, the gallery uses the dated filename.
 
-- Open **Photo source** to browse the available Bing links.
+- Open **Photo source** to browse the available Bing links. In a narrow preview, select
+  **More** (…) or press **Alt+P**. Press **Esc** to return to the button.
 - Choose **Copy copyright text** to copy the caption and credit as plain text.
 
 Saved details stay available offline. The app can fill in details for older downloads while
@@ -123,7 +138,7 @@ the connection is metered. Hover over the icon to see which conditions apply.
 A single left-click has no effect. The title bar **X** and **Hide to tray** keep the app running.
 
 - Point to the icon to check the refresh status.
-- Choose **More > Open wallpapers folder** to browse your files.
+- Choose **More > Open wallpaper folder** to browse your files.
 - Choose **Exit** to stop the app. Open it again from the Start menu.
 
 When the gallery is hidden, minimized, or inactive, Windows can notify you about new Bing
@@ -158,7 +173,7 @@ restart waits until you close Settings. A hidden or minimized gallery restarts i
 A message shows the new version.
 
 - To turn off automatic updates, clear **Automatically update Dayward Gallery** and select **Save**.
-- To check now or retry, choose **Check for app updates** in Settings or under **More** in the tray menu.
+- To check now or retry, choose **Check for and install updates** in Settings or under **More** in the tray menu.
   **A manual check installs any available update and restarts the app.**
 
 </details>

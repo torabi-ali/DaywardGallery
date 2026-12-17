@@ -18,6 +18,11 @@ public partial class WallpaperSetupWindow : Window
     internal Task WaitForCloseAsync(CancellationToken cancellationToken) => _closed.Task.WaitAsync(cancellationToken);
 
     public WallpaperSetupWindow(WallpaperSetupViewModel viewModel)
+        : this(viewModel, WindowsInstallation.IsInstalled)
+    {
+    }
+
+    internal WallpaperSetupWindow(WallpaperSetupViewModel viewModel, bool isInstalled)
     {
         ViewModel = viewModel;
         InitializeComponent();
@@ -25,7 +30,7 @@ public partial class WallpaperSetupWindow : Window
         viewModel.CloseRequested += Close;
         Closed += (_, _) => _closed.TrySetResult();
         Title = $"{WindowsInstallation.DisplayName} settings";
-        if (!WindowsInstallation.IsInstalled)
+        if (!isInstalled)
         {
             StartAtSignIn.IsEnabled = AutoUpdate.IsEnabled = false;
             UpdateHelp.Text = "Only the installed app can start at sign-in and check for updates.";
@@ -84,10 +89,21 @@ public partial class WallpaperSetupWindow : Window
         Announce((TextBlock)sender);
     }
 
+    internal bool IsUpdateButtonInView
+    {
+        get
+        {
+            var top = UpdateButton.TranslatePoint(default, Sections).Y;
+            return UpdateButton.ActualHeight > 0 && top >= 0
+                && top + UpdateButton.ActualHeight <= Sections.ViewportHeight;
+        }
+    }
+
     private void UpdateFeedbackChanged(object sender, DataTransferEventArgs e)
     {
         var status = (TextBlock)sender;
-        if (UpdateControls.IsKeyboardFocusWithin && !string.IsNullOrEmpty(status.Text))
+        if ((UpdateControls.IsKeyboardFocusWithin || IsActive && IsUpdateButtonInView)
+            && !string.IsNullOrEmpty(status.Text))
         {
             status.BringIntoView();
         }

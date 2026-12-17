@@ -163,7 +163,8 @@ public class WallpaperSetupViewModel : BaseViewModel
             return;
         }
 
-        if ((HasChanges || _startupNeedsRetry) && !TrySave(folderPath))
+        var saveChanges = HasChanges || _startupNeedsRetry;
+        if (saveChanges && !TrySave(folderPath))
         {
             return;
         }
@@ -171,13 +172,14 @@ public class WallpaperSetupViewModel : BaseViewModel
         try
         {
             _openSettings(BackgroundSettingsUri);
-            ShowFeedback();
+            ShowFeedback(saveChanges ? "Settings saved." : null);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
             _logger.LogWarning(ex, "Could not open Windows Background settings. {FailureReason}", ex.Message);
-            ShowFeedback("Could not open Windows Background settings. "
-                + "Open Windows Settings and go to Personalization > Background.");
+            ShowFeedback((saveChanges ? "Settings saved. " : string.Empty)
+                + "Could not open Background settings. "
+                + "In Windows Settings, go to Personalization > Background.");
         }
     }
 
@@ -185,7 +187,7 @@ public class WallpaperSetupViewModel : BaseViewModel
     {
         if (!HasFolder())
         {
-            ShowFeedback(folderError: "Enter or browse to a wallpaper folder.");
+            ShowFeedback(folderError: "Enter a folder path or select Browse.");
             return null;
         }
 
@@ -200,13 +202,15 @@ public class WallpaperSetupViewModel : BaseViewModel
         try
         {
             path = Path.GetFullPath(path);
+            if (File.Exists(path))
+            {
+                ShowFeedback(folderError: "A file already uses this path. Choose a folder instead.");
+                return null;
+            }
+
             if (create)
             {
                 Directory.CreateDirectory(path);
-            }
-            else if (File.Exists(path))
-            {
-                throw new IOException("A file already uses this path.");
             }
 
             return path;
@@ -215,7 +219,7 @@ public class WallpaperSetupViewModel : BaseViewModel
             or NotSupportedException or SecurityException)
         {
             _logger.LogWarning(ex, "Could not use the wallpaper folder. {FailureReason}", ex.Message);
-            ShowFeedback(folderError: $"Could not use the wallpaper folder. {ex.Message}");
+            ShowFeedback(folderError: "Check the folder path and permissions or choose another folder.");
             return null;
         }
     }
@@ -240,7 +244,9 @@ public class WallpaperSetupViewModel : BaseViewModel
             {
                 _logger.LogError(ex, "Could not save appsettings.json. {FailureReason}",
                     ex.GetBaseException().Message);
-                ShowFeedback($"Could not save settings. {ex.GetBaseException().Message}");
+                ShowFeedback(ex is JsonException
+                    ? "Could not save settings. Check appsettings.json for errors and try again."
+                    : "Could not save settings. Check that you can write to appsettings.json and try again.");
                 return false;
             }
 
@@ -275,7 +281,7 @@ public class WallpaperSetupViewModel : BaseViewModel
         {
             _logger.LogWarning(ex, "Could not apply the Windows startup choice. {FailureReason}", ex.Message);
             _startupNeedsRetry = true;
-            ShowFeedback($"Settings were saved. Windows could not apply the startup choice. {ex.Message}");
+            ShowFeedback("Settings saved. Windows could not change the sign-in setting. Select Save to try again.");
             return false;
         }
     }

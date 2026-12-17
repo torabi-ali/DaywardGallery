@@ -32,6 +32,13 @@ Only the published single-file executable can install the app. Each data folder 
 Launching the executable again without arguments asks that instance to show the gallery.
 An automatic launch at sign-in leaves the gallery hidden.
 
+`NotificationService` sends confirmations to the active gallery as in-app toasts. When the
+gallery is inactive, minimized, or hidden, it sends them through `TrayIcon` to Windows.
+Manual refresh confirmations use the same text in both places. The active gallery shows
+warnings and empty-folder results inline and stays quiet during scheduled checks.
+When Settings is active and the update button is in view, update results appear inline
+without a duplicate Windows notification.
+
 The Windows target framework exposes `Windows.UI.Notifications` without a separate app runtime.
 On the first background notification, the app registers its name, icon, and URI protocol under
 `HKCU\Software\Classes`. A click launches the executable without forwarding URI data.

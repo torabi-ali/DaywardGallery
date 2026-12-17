@@ -10,6 +10,7 @@ namespace DaywardGallery.Presentation;
 internal sealed class AppMenuCommands : BaseViewModel
 {
     private readonly App _app;
+    private readonly INotificationService _notifications;
     private readonly MainWindow _window;
     private readonly WindowsInstallation _installation;
     private readonly ILogger<AppMenuCommands> _logger;
@@ -35,7 +36,7 @@ internal sealed class AppMenuCommands : BaseViewModel
     public RelayCommand Update { get; }
     public bool IsInstalled => WindowsInstallation.IsInstalled;
     public Version InstalledVersion => WindowsInstallation.CurrentVersion;
-    public string UpdateMenuText => "Chec_k for app updates";
+    public string UpdateMenuText => "Chec_k for and install updates";
     internal bool IsBusy => _gallery.IsRefreshing || _maintenanceStage == MaintenanceStage.Checking;
     internal bool IsUpdating => _maintenanceStage is MaintenanceStage.Downloading or MaintenanceStage.Verifying
         or MaintenanceStage.WaitingForSettings or MaintenanceStage.Restarting;
@@ -44,7 +45,7 @@ internal sealed class AppMenuCommands : BaseViewModel
         get => _maintenanceStage switch
         {
             MaintenanceStage.Checking => "Checking for app updates…",
-            MaintenanceStage.Downloading => "Downloading app update…",
+            MaintenanceStage.Downloading => "Downloading the update. Dayward Gallery will restart automatically.",
             MaintenanceStage.Verifying => "Verifying the downloaded update…",
             MaintenanceStage.Restarting => "Preparing to restart…",
             _ => field
@@ -58,9 +59,10 @@ internal sealed class AppMenuCommands : BaseViewModel
     };
 
     public AppMenuCommands(App app, MainWindow window, MainViewModel gallery, WindowsInstallation installation,
-        ILogger<AppMenuCommands> logger, Func<ReleaseUpdates> createUpdater)
+        ILogger<AppMenuCommands> logger, Func<ReleaseUpdates> createUpdater, INotificationService notifications)
     {
         _app = app;
+        _notifications = notifications;
         _installation = installation;
         if (installation.UpdateFailure is not null)
         {
@@ -166,7 +168,7 @@ internal sealed class AppMenuCommands : BaseViewModel
         catch (Exception ex)
         {
             LogFailure(ex);
-            _app.ShowNotification("Could not start uninstall. Try again from Windows Settings.", warning: true);
+            _notifications.Show("Could not start uninstall. Try again from Windows Settings.", warning: true);
         }
         finally
         {
@@ -363,7 +365,11 @@ internal sealed class AppMenuCommands : BaseViewModel
     private void ReportUpdate(string message, bool warning = false)
     {
         UpdateStatus = message;
-        _app.ShowNotification(message, warning);
+        // Settings brings the result into view when the update button is on screen.
+        if (!_app.Windows.OfType<WallpaperSetupWindow>().Any(window => window.IsActive && window.IsUpdateButtonInView))
+        {
+            _notifications.Show(message, warning);
+        }
     }
 
     private Window? DialogOwner => _app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)

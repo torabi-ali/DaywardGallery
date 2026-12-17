@@ -43,10 +43,18 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
    next five-minute scan. A manual refresh or a folder change can download a new wallpaper.
    Check for **No photos in this folder**, the path, and the supported formats. Tab past the
    empty list. Select **Choose folder…** and check that **Wallpaper folder** has focus.
-   Cancel, restore the test photos, and refresh.
+   Cancel and resize the window to its minimum size. Use an empty folder with a long path.
+   Check that you can scroll to the end of the path and still reach both toolbar buttons.
+   Go offline and press **Alt+R**. Check that the progress bar appears during the scan and
+   Bing check. Both recovery buttons must be hidden until the check fails. Confirm that
+   **Retry** and **Choose folder…** then appear. Replace the empty folder with a file at
+   the same path and select **Retry**. Check for **Wallpaper folder unavailable.** and the path.
+   Restore the folder, add one test photo, reconnect, and select **Retry**. Check that the
+   first row is selected, the preview appears, and the empty message disappears.
 3. Rename the selected folder and put a file at its old path. Refresh. Check that the previous
-   list remains. Point to **Folder unavailable.** to check the path. Check **Retry** and
-   **Choose folder…**. Remove the test file, restore the folder, and select **Retry**.
+   list remains. Point to **Folder unavailable.** to check the path. With Narrator on, confirm
+   that the gallery announces the warning once. Tab to **Retry** and **Choose folder…**.
+   Remove the test file, restore the folder, and select **Retry**. Check that the warning clears.
 4. In a separate test folder, start with a fresh database. Check that startup creates the
    library and that repeated scans keep one row per photo. Change folders and confirm that
    the app shows photos from the new folder and leaves the original photos in place.
@@ -57,12 +65,44 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
    Confirm that the gallery opens with the restored settings. Repeat with **Cancel** to check exit.
    Restore the backup before the next test.
 
+### Expanded photo
+
+1. Select a landscape photo and scroll the list without changing the selection. Tab to
+   **Expand photo** and press Enter. Check that Narrator announces **Back** and that it has
+   focus. Press Escape. Check the selection, list position and focus on **Expand photo**.
+2. Select a portrait photo and double-click the preview. Resize across the stacked and
+   side-by-side layouts down to the minimum size. Check that the whole photo fits and **Back**
+   stays visible. Hide and restore the gallery from the tray. Select **Back** and check that
+   the list has focus and the layout fits the current window.
+3. Expand a large photo. Tab through **Back**, **Zoom out**, **Zoom in** and **Fit**.
+   Check the focus indicator and Narrator names. Activate each zoom control with Enter.
+   Check that Tab and Shift+Tab can leave the viewer controls.
+4. Hold Ctrl and turn the wheel rapidly over the photo. Check that zoom stops at fit and
+   8 times fit. Drag and use the arrow keys to reach each edge. Resize the window.
+   Check that only oversized dimensions pan and that the photo stays visible.
+   Select **Fit** and check that the photo is centered and cannot move. Zoom again,
+   press Escape, scroll the list with the wheel and expand another photo. Check that it fits.
+5. Zoom in and pan. Add another photo to the folder and press **Alt+R**. Check that the
+   expanded photo keeps its zoom and position. Repeat offline and check that the warning
+   and **Retry** appear below the viewer. Reconnect and select **Retry** to clear the warning.
+6. Expand a disposable photo and delete it in File Explorer. Check that the gallery returns
+   with the missing file message. Repeat the viewer checks in light, dark and contrast themes
+   and at 100%, 125%, 150% and 200% scaling.
+
 ### Image loading
 
 Use large photos with different colors and include a damaged JPEG. Scroll quickly, then hold
 the arrow keys to change the selection. Check that the rows and preview show the correct photos
 when loading finishes. The damaged JPEG must show **Preview unavailable.** Select another photo,
 hide the gallery while it loads, then reopen it. Check the selection and preview again.
+
+Repeat with Windows **Animation effects** on and off. With effects on, only the current
+preview should fade in briefly after it loads. With effects off, it should appear immediately.
+Thumbnails and errors should never fade. Check that the restored preview reaches full opacity.
+
+Check confirmations separately. Copy a Bing credit twice in quick succession. Check that the
+message follows the same animation setting and Narrator announces it. Hide the gallery during
+the confirmation and restore it from the tray. The old message should stay hidden.
 
 ## Windows network and power settings
 
@@ -88,7 +128,9 @@ hide the gallery while it loads, then reopen it. Check the selection and preview
 2. Exit and restart within 12 hours. Check that the time in `bing-wallpaper.json` stays the same
    and that a downloaded photo still opens.
 3. Take the test machine offline and select **Refresh wallpapers**. Check that saved
-   photos remain visible, **Retry** appears, and today's file under `Logs` records a Bing warning.
+   photos remain selectable and today's file under `Logs` records a Bing warning. Confirm that
+   Narrator announces the warning once. Wait 10 seconds. The warning and **Retry** must stay
+   visible below the gallery. **Choose folder…** must be hidden.
    Reconnect. Check that **Retry** clears the error. The automated tests cover the 15-minute retry.
 4. After a successful check, close the app for three days. Start it online and confirm that the
    gallery shows the available Bing wallpapers published during the gap. The automated tests
@@ -99,10 +141,16 @@ hide the gallery while it loads, then reopen it. Check the selection and preview
    photo**, **Open image on Bing**, and **Bing quiz** when they are available. Check the browser
    destinations. Use **Copy copyright text** and paste into a text editor. Check that the text
    matches the caption and credit in the preview.
-   At minimum size, open the menu with **Alt+P**. Press **Esc** to dismiss it.
+   Narrow the preview until **Photo source** changes to **More** (…) and then **Show in folder**
+   changes to a folder icon. Widen it again. Keep **Set as wallpaper** labeled throughout.
+   At each size, test the buttons by mouse and with **Alt+S**, **Alt+D** and **Alt+P**.
+   From the list, press **Alt+P**, then **Esc**. Confirm focus returns to the menu button.
+   Check that Narrator and the **More** tooltip identify the photo source actions.
+   Check that missing Bing links stay hidden.
 6. With a saved Bing photo selected, exit and restart offline. Confirm that its credit is still
    visible. Add a local photo and refresh. Select it and check its filename and modification date.
-   Check for **Set as wallpaper** and **Show in folder**. Check that **Photo source** is hidden.
+   Check for **Set as wallpaper** and **Show in folder**. Resize as above and check that
+   neither **Photo source** nor **More** appears and **Alt+P** opens no menu.
 
 ## Wallpaper setup and slideshow
 
@@ -110,7 +158,7 @@ hide the gallery while it loads, then reopen it. Check the selection and preview
    the same window. Check the label and focus for **Wallpaper folder**.
    Use the native folder picker and test both confirmation and cancellation.
    In Dayward Gallery Dev, scroll to **Startup and updates**. Check that the version and the
-   installed app requirement are visible. Both checkboxes and **Check for app updates** must
+   installed app requirement are visible. Both checkboxes and **Check for and install updates** must
    be disabled.
 2. Clear the path, then try `""`. Check for an immediate message below the field. **Save**,
    **Copy path**, and **Open Windows Background settings** should be disabled. Try a relative
@@ -121,8 +169,8 @@ hide the gallery while it loads, then reopen it. Check the selection and preview
    editor. Check for the full path without quotes and a message above **Save** and **Cancel**.
    Cancel and reopen Settings. Check that the original folder is still active.
 4. Paste the quoted path again. Choose **Open Windows Background settings**. Check that
-   the gallery switches folders and that the app saves the path without quotes. In Windows
-   Settings, select **Slideshow** and choose the folder. Check that Windows cycles the photos.
+   the gallery switches folders and the app saves the path without quotes. Check for
+   **Settings saved.** In Windows Settings, select **Slideshow** and choose the folder. Check that Windows cycles the photos.
 5. Select **Reset to defaults** and then **Cancel**. Reopen Settings and check that the previous
    folder and choices remain. Select **Reset to defaults** again and select **Save**. Restart
    the app and check the [default folder for the active environment](development.md#build-and-run).
@@ -145,7 +193,7 @@ hide the gallery while it loads, then reopen it. Check the selection and preview
    menu in light, dark, and high contrast modes. Press **Esc** or click outside to dismiss it.
    At 100%, 125%, 150%, 175%, and 200% scaling, compare **Exit** with the other rows. Check that
    the X is centered in the icon column and that the full row highlights when you point to it.
-   Confirm that only installed builds show **More > Check for app updates**.
+   Confirm that only installed builds show **More > Check for and install updates**.
    Check that the tray menu has no **Uninstall** action in any build.
 2. With the gallery hidden, refresh from the tray. Check the last-check time in the tooltip.
    For a refresh longer than one second, check that a blue ellipsis appears and then clears.
@@ -154,7 +202,9 @@ hide the gallery while it loads, then reopen it. Check the selection and preview
    arrow replaces the ellipsis and the gold dot stays visible if either setting is on.
    Press **Win+N** and check for one notification with the app name and icon. Select it and
    confirm the same gallery and selection return. Repeat while minimized and behind another
-   window. Refresh in the active gallery and check that Windows shows no duplicate.
+   window. Refresh in the active gallery with photos present and check that Windows shows
+   no duplicate. Both destinations should show **Gallery refreshed at** with the check time
+   for an unchanged scan or **Downloaded new Bing wallpapers.** for a new download.
    Check that a new Bing download causes a background notification and an unchanged scan
    stays quiet. When Windows notifications for the app are disabled, check that no balloon
    appears. Restore the original Windows setting. Use **Exit** and confirm the icon and
@@ -169,6 +219,13 @@ hide the gallery while it loads, then reopen it. Check the selection and preview
 4. Start the app once in light mode and once in dark mode. Check that the gallery matches
    the Windows app mode. Select a Bing photo with source details. Open Settings and About.
    Change the Windows app mode and check that all three windows update without a restart.
+   At 320 × 300 with Bing offline, check the empty gallery hint, Retry and Choose folder.
+   Add a photo and retry. Check the row, toolbar, photo actions and warning text against
+   their backgrounds in light, dark and contrast themes.
+   Check the Settings descriptions, About version, both license tabs and dialog buttons.
+   On Windows 11, repeat with transparency effects on and off. With transparency off
+   or on Windows 10, check for a solid background that matches the app mode.
+   In a contrast theme, check that the dialogs use the selected window and text colors.
    Try a contrast theme. Reopen **Photo source** and the tray menu after each change.
    Hide the gallery, change the app mode again, and check the tray menu before you restore it.
    Check text, keyboard focus, and selection. Check **Set as wallpaper** and
@@ -209,9 +266,10 @@ hide the gallery while it loads, then reopen it. Check the selection and preview
    landscape icon. Confirm the executable is at
    `%LOCALAPPDATA%\Programs\DaywardGallery\DaywardGallery.exe`.
 3. Install a starting build configured for the test release repository. Open **Settings** and
-   check the version. At minimum height, focus **Check for app updates**. Press **Alt+K** with
-   the current release available. Check that the update status scrolls into view. Try
-   **More > Check for app updates** with a newer release that lacks the installer.
+   check the version. At minimum height, focus **Check for and install updates**. Press **Alt+K** with
+   the current release available. Check that the update status scrolls into view without a
+   duplicate Windows notification. Try **More > Check for and install updates** with a newer
+   release that lacks the installer.
    Compare the messages. Go offline and check for updates again. Check the failure message.
    Restore the connection and publish a newer test release with an installer.
    Check the failure notification with an unavailable asset URL or invalid installer.

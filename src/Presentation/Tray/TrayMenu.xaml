@@ -31,11 +31,11 @@
         <MenuItem.Icon>
             <TextBlock Style="{StaticResource ActionIcon}" Text="&#xE712;" />
         </MenuItem.Icon>
-        <MenuItem Header="Open wallpapers _folder" Command="{Binding OpenFolder}" />
+        <MenuItem Header="Open wallpaper _folder" Command="{Binding OpenFolder}" />
         <MenuItem Header="_About Dayward Gallery…" Command="{Binding About}" />
         <Separator Visibility="{Binding IsInstalled, Converter={StaticResource InstalledVisibility}}" />
         <MenuItem Header="{Binding UpdateMenuText}" Command="{Binding Update}"
-                  ToolTip="Install available updates and restart Dayward Gallery."
+                  ToolTip="Dayward Gallery restarts after installing an update."
                   Visibility="{Binding IsInstalled, Converter={StaticResource InstalledVisibility}}" />
     </MenuItem>
     <Separator />

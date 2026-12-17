@@ -29,6 +29,7 @@ public class MainViewModel : BaseViewModel
     private int _visibleRows;
     private ImageInfo? _selectedImage;
     private bool _selectedFileExists;
+    private bool _restoringSelection;
 
     public ReadOnlyObservableCollection<ImageInfo> Images { get; }
     public int TotalImageCount => _allImages.Count;
@@ -43,8 +44,28 @@ public class MainViewModel : BaseViewModel
     public string? GalleryRefreshStatus => UnavailableFolder is not null && TotalImageCount > 0 ? "Folder unavailable."
         : CanRetryRefresh || !_refreshSucceeded ? RefreshStatus
         : TotalImageCount == 0 ? "No photos in this folder" : null;
-    public string? FolderHint => UnavailableFolder ?? (CanChooseFolder
-        ? $"Add JPEG, PNG, or BMP files to this folder or choose another folder.\n{_loadedFolder}" : null);
+    public string? FolderHint
+    {
+        get
+        {
+            if (UnavailableFolder is not null)
+            {
+                return TotalImageCount == 0
+                    ? $"Reconnect the folder and retry, or choose another folder.\n{UnavailableFolder}"
+                    : UnavailableFolder;
+            }
+
+            if (!CanChooseFolder)
+            {
+                return null;
+            }
+
+            var instruction = CanRetryRefresh
+                ? "Select Retry to check Bing again, or add JPEG, PNG, or BMP files and refresh."
+                : "Add JPEG, PNG, or BMP files here and refresh.";
+            return $"{instruction}\n{_loadedFolder}";
+        }
+    }
 
     public string? UnavailableFolder { get; private set; }
     public bool CanRetryRefresh { get; private set; }
@@ -53,9 +74,10 @@ public class MainViewModel : BaseViewModel
     public ImageInfo? PreviewPhoto => _selectedFileExists ? SelectedImage : null;
 
     public Task Initialization { get; }
-    internal bool IsRefreshing { get; private set; }
+    public bool IsRefreshing { get; private set; }
 
     internal event Action<GalleryFeedback>? AnnounceFeedback;
+    internal event Action<string>? NotificationRequested;
     internal event Action<string, bool>? BackgroundRefreshNotification;
 
     public ImageInfo? SelectedImage
@@ -63,7 +85,7 @@ public class MainViewModel : BaseViewModel
         get => _selectedImage;
         set
         {
-            if (_selectedImage == value)
+            if (_selectedImage == value || _restoringSelection)
             {
                 return;
             }
@@ -91,10 +113,10 @@ public class MainViewModel : BaseViewModel
             setWallpaper(path);
             _logger.LogInformation("Set the desktop wallpaper.");
             return Task.CompletedTask;
-        }, "Could not set the wallpaper.", GalleryFeedback.WallpaperSet), () => _selectedFileExists);
+        }, "Could not set the wallpaper. Try another photo.", "Wallpaper set."), () => _selectedFileExists);
         showInFolder ??= path => Task.Run(() => NativeMethods.ShowInFolder(path));
         ShowInFolderCommand = new(async () => await RunFileActionAsync(showInFolder,
-            "Could not show the wallpaper in File Explorer."), () => _selectedFileExists);
+            "Could not show the photo in File Explorer. Try again."), () => _selectedFileExists);
         RetryRefreshCommand = new(async () => await RefreshAsync(announceResult: true),
             () => CanRetryRefresh);
         ChooseFolderCommand = new(() => ChooseFolderRequested?.Invoke(), () => CanChooseFolder);
@@ -105,7 +127,7 @@ public class MainViewModel : BaseViewModel
                 RunBingAction(() =>
                 {
                     using var browser = Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
-                }, "Could not open the Bing link.");
+                }, "Could not open the Bing link. Check your default browser and try again.");
             }
         }, parameter => parameter is Uri);
         copyText ??= Clipboard.SetText;
@@ -116,8 +138,8 @@ public class MainViewModel : BaseViewModel
                 RunBingAction(() =>
                 {
                     copyText(copyright);
-                    AnnounceFeedback?.Invoke(GalleryFeedback.BingCopyrightCopied);
-                }, "Could not copy copyright text.");
+                    NotificationRequested?.Invoke("Copyright text copied.");
+                }, "Could not copy the copyright text. Try again.");
             }
         }, () => SelectedImage?.BingDetails?.Copyright is not null);
 
@@ -291,9 +313,9 @@ public class MainViewModel : BaseViewModel
                     var level = reportRefresh || _announceRefreshResult ? LogLevel.Information : LogLevel.Debug;
                     _logger.Log(level, "Gallery refreshed with {PhotoCount} photos. Bing retry needed: {CanRetry}.",
                         TotalImageCount, bingFailed);
-                    FinishRefresh(bingFailed ? "Could not get the Bing wallpaper."
+                    FinishRefresh(bingFailed ? GetBingFailureStatus(bingResult)
                         : bingResult.HasFlag(BingDownloadResult.Paused) ? "Bing paused by Windows network or power settings."
-                        : $"Last checked at {DateTime.Now:t}", canRetry: bingFailed, succeeded: true,
+                        : $"Gallery refreshed at {DateTime.Now:t}", error: bingFailed ? "Bing" : null, succeeded: true,
                         downloaded: bingResult.HasFlag(BingDownloadResult.Downloaded));
                 });
             }
@@ -325,7 +347,7 @@ public class MainViewModel : BaseViewModel
                     }
 
                     FinishRefresh(unavailable is null ? "Could not refresh wallpapers."
-                        : "Wallpaper folder unavailable.", canRetry: true, unavailableFolder: unavailable);
+                        : "Wallpaper folder unavailable.", error: unavailable ?? "Gallery", unavailableFolder: unavailable);
                 });
             }
 
@@ -364,15 +386,24 @@ public class MainViewModel : BaseViewModel
             .SequenceEqual(visible.Select(image => (image.Path, image.ModifiedUtc, image.BingDetails))))
         {
             var selectedIndex = sameFolder && SelectedImage is { } current ? _images.IndexOf(current) : 0;
-            _images.Clear();
-            foreach (var image in visible)
+            var retained = visible.FirstOrDefault(image => image.Path == selection);
+            // Clearing the bound list temporarily sets SelectedItem to null, even for a retained photo.
+            _restoringSelection = retained is not null;
+            try
             {
-                _images.Add(image);
+                _images.Clear();
+                foreach (var image in visible)
+                {
+                    _images.Add(image);
+                }
+            }
+            finally
+            {
+                _restoringSelection = false;
             }
 
             // If a file disappeared, stay at the same row or move to the new last row.
-            SelectedImage = _images.FirstOrDefault(image => image.Path == selection)
-                ?? _images.ElementAtOrDefault(selectedIndex) ?? _images.LastOrDefault();
+            SelectedImage = retained ?? _images.ElementAtOrDefault(selectedIndex) ?? _images.LastOrDefault();
         }
     }
 
@@ -391,7 +422,7 @@ public class MainViewModel : BaseViewModel
     }
 
     private async Task RunFileActionAsync(Func<string, Task> action, string failureMessage,
-        GalleryFeedback? successFeedback = null)
+        string? successMessage = null)
     {
         CheckSelectedFile();
         if (SelectedImage is not { } image || !_selectedFileExists)
@@ -405,9 +436,9 @@ public class MainViewModel : BaseViewModel
             if (SelectedImage == image)
             {
                 UpdatePhotoStatus(GetMissingFileStatus());
-                if (successFeedback is { } feedback)
+                if (successMessage is not null)
                 {
-                    AnnounceFeedback?.Invoke(feedback);
+                    NotificationRequested?.Invoke(successMessage);
                 }
             }
         }
@@ -421,7 +452,7 @@ public class MainViewModel : BaseViewModel
                 CheckSelectedFile();
                 if (_selectedFileExists)
                 {
-                    UpdatePhotoStatus($"{failureMessage} {ex.Message} Select another image and try again.", announce: true);
+                    UpdatePhotoStatus(failureMessage, announce: true);
                 }
             }
         }
@@ -441,31 +472,51 @@ public class MainViewModel : BaseViewModel
         catch (Exception ex) when (ex is InvalidOperationException or ExternalException)
         {
             _logger.LogWarning(ex, "{BingActionFailure} {FailureReason}", failureMessage, ex.Message);
-            UpdatePhotoStatus($"{failureMessage} {ex.Message}", announce: true);
+            UpdatePhotoStatus(failureMessage, announce: true);
         }
     }
 
-    private void FinishRefresh(string status, bool canRetry = false, string? unavailableFolder = null,
+    private static string GetBingFailureStatus(BingDownloadResult result)
+    {
+        if (result.HasFlag(BingDownloadResult.Downloaded))
+        {
+            return "Downloaded new Bing wallpapers. Some updates failed.";
+        }
+
+        return result.HasFlag(BingDownloadResult.MetadataUpdated)
+            ? "Updated Bing photo details. Some updates failed."
+            : "Could not update Bing wallpapers.";
+    }
+
+    private void FinishRefresh(string status, string? error, string? unavailableFolder = null,
         bool succeeded = false, bool downloaded = false)
     {
+        var canRetry = error is not null;
         UpdateRefreshStatus(status, canRetry, unavailableFolder, succeeded);
         var manual = _announceRefreshResult;
         _announceRefreshResult = false;
-        var error = canRetry ? unavailableFolder ?? status : null;
         var newError = error is not null && error != _lastRefreshError;
         _lastRefreshError = error;
+        if (!manual && !downloaded && !newError)
+        {
+            return;
+        }
+
+        var message = unavailableFolder is not null ? "Wallpaper folder unavailable. Choose a folder in Settings."
+            : downloaded && !canRetry ? "Downloaded new Bing wallpapers."
+            : succeeded && !canRetry && TotalImageCount == 0 ? "No photos in this folder."
+            : status;
+        if (manual && GalleryRefreshStatus is null)
+        {
+            NotificationRequested?.Invoke(message);
+            return;
+        }
+
         if (manual)
         {
             AnnounceFeedback?.Invoke(GalleryFeedback.Refresh);
         }
-        if (manual || downloaded || newError)
-        {
-            var message = unavailableFolder is not null ? "Wallpaper folder unavailable. Choose a folder in Settings."
-                : downloaded && canRetry ? "Downloaded new Bing wallpapers. Some items could not be updated."
-                : downloaded ? "Downloaded new Bing wallpapers."
-                : status;
-            BackgroundRefreshNotification?.Invoke(message, canRetry);
-        }
+        BackgroundRefreshNotification?.Invoke(message, canRetry);
     }
 
     private void UpdateRefreshStatus(string status, bool canRetry = false, string? unavailableFolder = null,

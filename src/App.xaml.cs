@@ -16,6 +16,7 @@ public partial class App : Application
     private readonly ILogger<App> _logger;
     private readonly ApplicationSettings _settings;
     private readonly WindowLayout _layout;
+    private readonly NotificationService _notifications;
     private TrayIcon? _trayIcon;
     private AppMenuCommands? _commands;
     private DispatcherTimer? _wallpaperRefreshTimer;
@@ -29,6 +30,10 @@ public partial class App : Application
         _services = services;
         _logger = services.GetRequiredService<ILogger<App>>();
         _settings = services.GetRequiredService<ApplicationSettings>();
+        _notifications = new NotificationService(
+            () => MainWindow is MainWindow { CanShowToast: true },
+            message => ((MainWindow)MainWindow).ShowToast(message),
+            (message, warning) => _trayIcon?.ShowNotification(message, warning));
         _layout = new WindowLayout(Path.Combine(WindowsInstallation.DataDirectory, "window-layout.json"),
             _logger);
     }
@@ -59,7 +64,8 @@ public partial class App : Application
         };
         var installation = _services.GetRequiredService<WindowsInstallation>();
         var commands = new AppMenuCommands(this, window, viewModel, installation,
-            _services.GetRequiredService<ILogger<AppMenuCommands>>(), _services.GetRequiredService<ReleaseUpdates>);
+            _services.GetRequiredService<ILogger<AppMenuCommands>>(), _services.GetRequiredService<ReleaseUpdates>,
+            _notifications);
         _commands = commands;
         window.WallpaperSetupButton.Command = commands.WallpaperSetup;
         window.RefreshButton.Command = commands.Refresh;
@@ -71,11 +77,18 @@ public partial class App : Application
             () => Dispatcher.BeginInvoke(() => ShowWindow(window)),
             _logger, _activationStop.Token,
             () => Dispatcher.BeginInvoke(async () => await commands.UninstallAsync()));
+        viewModel.NotificationRequested += message =>
+        {
+            if (_wallpaperRefreshTimer is { IsEnabled: true })
+            {
+                _notifications.Show(message);
+            }
+        };
         viewModel.BackgroundRefreshNotification += (message, warning) =>
         {
-            if (!window.IsActive && _wallpaperRefreshTimer is { IsEnabled: true })
+            if (_wallpaperRefreshTimer is { IsEnabled: true })
             {
-                ShowNotification(message, warning);
+                _notifications.ShowBackgroundRefresh(message, warning);
             }
         };
         _wallpaperRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
@@ -95,12 +108,12 @@ public partial class App : Application
             window.IsVisible, updated);
         if (updated)
         {
-            ShowNotification($"Dayward Gallery updated to {WindowsInstallation.CurrentVersion}.");
+            _notifications.Show($"Dayward Gallery updated to {WindowsInstallation.CurrentVersion}.");
         }
         if (installation.UpdateFailure is { } failure)
         {
             _logger.LogWarning(failure, "Could not apply the staged update.");
-            ShowNotification($"Update failed. Version {WindowsInstallation.CurrentVersion} is running. "
+            _notifications.Show($"Update failed. Version {WindowsInstallation.CurrentVersion} is running. "
                 + "Try again from More in the tray menu.", warning: true);
         }
         SetAutomaticUpdates(_settings.AutomaticUpdates);
@@ -182,8 +195,8 @@ public partial class App : Application
         {
             _logger.LogWarning(ex, "Could not save the tray hint state.");
         }
-        const string trayHint = "Double-click the Dayward Gallery icon in the system tray or hidden icons to reopen it.";
-        ShowNotification(WindowsInstallation.IsInstalled
+        const string trayHint = "Dayward Gallery is still running. Double-click its system tray icon to reopen the gallery.";
+        _notifications.Show(WindowsInstallation.IsInstalled
             ? $"{trayHint} You can also open it from Start." : trayHint, warning: false);
     }
 
@@ -242,25 +255,13 @@ public partial class App : Application
         });
     }
 
-    internal void ShowNotification(string message, bool warning = false)
-    {
-        if (MainWindow is MainWindow { IsActive: true } gallery)
-        {
-            gallery.ShowToast(message);
-        }
-        else
-        {
-            _trayIcon?.ShowNotification(message, warning);
-        }
-    }
-
     internal void OpenWallpapersFolder()
     {
         var path = _settings.BasePath;
         if (!Directory.Exists(path))
         {
             _logger.LogWarning("Cannot open the unavailable wallpaper folder {WallpaperPath}.", path);
-            ShowNotification("The wallpapers folder is unavailable. Choose a folder in Settings.",
+            _notifications.Show("Wallpaper folder unavailable. Choose a folder in Settings.",
                 warning: true);
             return;
         }
@@ -272,8 +273,8 @@ public partial class App : Application
         catch (Win32Exception ex)
         {
             _logger.LogWarning(ex,
-                "Could not open the wallpapers folder {WallpaperPath}. {FailureReason}", path, ex.Message);
-            ShowNotification("Could not open the wallpapers folder. Try again from the tray menu.", warning: true);
+                "Could not open the wallpaper folder {WallpaperPath}. {FailureReason}", path, ex.Message);
+            _notifications.Show("Could not open the wallpaper folder. Try again from the tray menu.", warning: true);
         }
     }
 }

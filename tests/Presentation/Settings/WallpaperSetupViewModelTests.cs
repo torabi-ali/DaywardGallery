@@ -156,7 +156,7 @@ public class WallpaperSetupViewModelTests
 
         viewModel.SaveCommand.Execute(null);
 
-        StringAssert.Contains(viewModel.FolderError, "Could not use the wallpaper folder");
+        StringAssert.Contains(viewModel.FolderError, "A file already uses this path.");
         Assert.AreEqual(workspace.DirectoryPath, savedSettings.BasePath);
         Assert.AreEqual(wallpaperPath, viewModel.WallpaperFolder);
         Assert.AreEqual(0, _closeRequests);
@@ -185,21 +185,30 @@ public class WallpaperSetupViewModelTests
         viewModel.OpenBackgroundSettingsCommand.Execute(null);
 
         Assert.IsTrue(opened);
+        Assert.AreEqual("Settings saved.", viewModel.Status);
         Assert.IsTrue(File.Exists(olderWallpaper));
         Assert.AreEqual(0, _closeRequests);
     }
 
     [TestMethod]
-    public void HandoffWithTheCurrentFolderReportsHowToRecoverFromALaunchFailure()
+    [DataRow(true)]
+    [DataRow(false)]
+    public void HandoffReportsWhetherChangesWereSavedWhenWindowsSettingsFailsToOpen(bool editFolder)
     {
         using var workspace = new TestWorkspace();
         var savedSettings = new ApplicationSettings { BasePath = workspace.DirectoryPath };
-        var viewModel = CreateSetup(new StubSettingService(), savedSettings,
+        var viewModel = CreateSetup(CreateService(workspace), savedSettings, applyStartup: _ => { },
             openSettings: _ => throw new Win32Exception("Settings is unavailable."));
+        if (editFolder)
+        {
+            viewModel.WallpaperFolder = workspace.GetPath("New folder");
+        }
 
         viewModel.OpenBackgroundSettingsCommand.Execute(null);
 
         StringAssert.Contains(viewModel.Status, "Personalization > Background");
+        Assert.AreEqual(editFolder, viewModel.Status.StartsWith("Settings saved.", StringComparison.Ordinal));
+        Assert.AreEqual(viewModel.WallpaperFolder, savedSettings.BasePath);
         Assert.AreEqual(0, _closeRequests);
     }
 
@@ -222,7 +231,8 @@ public class WallpaperSetupViewModelTests
 
         viewModel.OpenBackgroundSettingsCommand.Execute(null);
 
-        StringAssert.Contains(viewModel.Status, "Windows could not apply the startup choice");
+        Assert.AreEqual("Settings saved. Windows could not change the sign-in setting. Select Save to try again.",
+            viewModel.Status);
         Assert.AreEqual(savedSettings, LoadSettings(workspace));
         Assert.IsTrue(savedSettings.RunOnStartup);
         Assert.IsFalse(opened);
@@ -232,7 +242,7 @@ public class WallpaperSetupViewModelTests
         viewModel.OpenBackgroundSettingsCommand.Execute(null);
 
         Assert.IsTrue(opened);
-        Assert.IsNull(viewModel.Status);
+        Assert.AreEqual("Settings saved.", viewModel.Status);
     }
 
     [TestMethod]
