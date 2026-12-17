@@ -35,6 +35,9 @@ public class WindowStyleTests
                 var theme = (ResourceDictionary)Application.LoadComponent(uri);
                 resources.MergedDictionaries.Clear();
                 resources.MergedDictionaries.Add(theme);
+                // Standalone test windows have no App.xaml. Supply the primary button's Fluent base style.
+                var accent = (Style)theme["AccentButtonStyle"];
+                resources["DaywardActionButton"] = accent;
                 var reference = new Window { Resources = resources, Style = (Style)theme[typeof(Window)] };
                 foreach (var window in new Window[] { options, about })
                 {
@@ -54,7 +57,9 @@ public class WindowStyleTests
                 Assert.AreEqual(primary.Color, ((SolidColorBrush)about.ThirdPartyNotices.Foreground).Color);
                 var close = ((Grid)about.Content).Children.OfType<Button>().Single();
                 var footer = ((Grid)options.Content).Children.OfType<WrapPanel>().Single();
-                foreach (var button in footer.Children.OfType<Button>().Append(close))
+                var save = footer.Children.OfType<Button>().Single(button => button.IsDefault);
+                Assert.AreSame(accent, save.Style);
+                foreach (var button in footer.Children.OfType<Button>().Except([save]).Append(close))
                 {
                     Assert.AreEqual(primary.Color, ((SolidColorBrush)button.Foreground).Color);
                 }
@@ -76,7 +81,7 @@ public class WindowStyleTests
         await db.Database.MigrateAsync();
         var settings = new ApplicationSettings { BasePath = workspace.DirectoryPath };
         var gallery = new MainViewModel(settings, new WallpaperLibrary(db), NullLogger<MainViewModel>.Instance,
-            action => action(), _ => { });
+            action => action(), (_, _) => { });
         await gallery.Initialization;
         var service = new SettingService(workspace.GetPath("appsettings.json"), settings);
         var setup = new WallpaperSetupViewModel(service, settings, NullLogger<WallpaperSetupViewModel>.Instance,

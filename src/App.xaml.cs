@@ -48,7 +48,7 @@ public partial class App : Application
 
         var viewModel = new MainViewModel(_settings, _services.GetRequiredService<WallpaperLibrary>(),
             _services.GetRequiredService<ILogger<MainViewModel>>(), action => Dispatcher.Invoke(action),
-            path => NativeMethods.SetWallpaper(path),
+            NativeMethods.SetDesktopWallpaper,
             bingDownloader: _services.GetRequiredService<IBingDownloaderService>());
         _mainViewModel = viewModel;
         viewModel.ChooseFolderRequested += () => ShowWallpaperSetup(focusFolder: true);
@@ -70,6 +70,7 @@ public partial class App : Application
         window.WallpaperSetupButton.Command = commands.WallpaperSetup;
         window.RefreshButton.Command = commands.Refresh;
         window.InputBindings.Add(new KeyBinding(commands.WallpaperSetup, Key.E, ModifierKeys.Alt));
+        window.InputBindings.Add(new KeyBinding(commands.Refresh, Key.F5, ModifierKeys.None));
         window.InputBindings.Add(new KeyBinding(commands.Refresh, Key.R, ModifierKeys.Alt));
         _trayIcon = new TrayIcon(commands, () => ShowWindow(window), _logger);
         _activationStop = new CancellationTokenSource();
@@ -211,7 +212,7 @@ public partial class App : Application
         {
             var viewModel = new WallpaperSetupViewModel(_services.GetRequiredService<ISettingService>(), _settings,
                 _services.GetRequiredService<ILogger<WallpaperSetupViewModel>>(),
-                ApplicationSettingsExtensions.ApplyStartup, Clipboard.SetText, OpenWindowsSettings,
+                ApplicationSettingsExtensions.ApplyStartup, Clipboard.SetText, OpenShellTarget,
                 () => _ = _mainViewModel?.RefreshAsync(), SetAutomaticUpdates);
             window = new WallpaperSetupWindow(viewModel);
             window.UpdateControls.DataContext = _commands;
@@ -223,9 +224,9 @@ public partial class App : Application
         }
     }
 
-    private static void OpenWindowsSettings(string uri)
+    private static void OpenShellTarget(string target)
     {
-        using var settings = Process.Start(new ProcessStartInfo { FileName = uri, UseShellExecute = true });
+        using var process = Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
     }
 
     internal void ShowWindow(Window window)
@@ -268,7 +269,7 @@ public partial class App : Application
 
         try
         {
-            using var explorer = Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+            OpenShellTarget(path);
         }
         catch (Win32Exception ex)
         {

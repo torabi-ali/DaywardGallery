@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.Windows.Forms;
 
 namespace DaywardGallery.Tests.Infrastructure.Windows;
@@ -7,26 +6,38 @@ namespace DaywardGallery.Tests.Infrastructure.Windows;
 public class TrayIconTests
 {
     [TestMethod]
-    public void UpdateTakesPriorityAndKeepsTheRestrictionDot()
+    [DataRow("Scanning the wallpaper folder…")]
+    [DataRow("Checking for app updates…")]
+    [DataRow("Downloading the update. Dayward Gallery will restart automatically.")]
+    public void TooltipReportsApplicationStatus(string status)
     {
-        using var busy = TrayIcon.DrawBadges(SystemIcons.Application, (true, false, false));
-        using var update = TrayIcon.DrawBadges(SystemIcons.Application, (true, true, true));
-        using var working = busy.ToBitmap();
-        using var combined = update.ToBitmap();
-
-        Assert.AreEqual(Color.RoyalBlue.ToArgb(), working.GetPixel(18, 18).ToArgb());
-        Assert.AreEqual(Color.SeaGreen.ToArgb(), combined.GetPixel(18, 18).ToArgb());
-        Assert.AreEqual(Color.Gold.ToArgb(), combined.GetPixel(5, 5).ToArgb());
+        Assert.AreEqual($"{WindowsInstallation.DisplayName} · {status}", TrayIcon.Tooltip(status));
     }
 
     [TestMethod]
-    public void LongTooltipPreservesRestrictionsWithinWindowsLimit()
+    [DataRow(127)]
+    [DataRow(128)]
+    [DataRow(300)]
+    public void TooltipTruncatesOnlyWhenOverWindowsLimit(int length)
     {
-        const string restrictions = "Energy Saver · Metered connection";
-        var text = TrayIcon.Tooltip("Dayward Gallery", new string('x', 150), restrictions);
+        var prefix = $"{WindowsInstallation.DisplayName} · ";
+        var status = new string('x', length - prefix.Length);
+
+        var text = TrayIcon.Tooltip(status);
 
         Assert.AreEqual(127, text.Length);
-        StringAssert.EndsWith(text, restrictions);
+        Assert.AreEqual(length == 127 ? 'x' : '…', text[^1]);
+    }
+
+    [TestMethod]
+    public void LongTooltipKeepsTheReasonForPausedDownloads()
+    {
+        const string reason = "Windows network or power settings paused Bing downloads.";
+        var text = TrayIcon.Tooltip(reason + " Downloads resume on the next scan after restrictions clear.");
+
+        Assert.AreEqual(127, text.Length);
+        StringAssert.StartsWith(text, $"{WindowsInstallation.DisplayName} · {reason}");
+        StringAssert.EndsWith(text, "…");
     }
 
     [TestMethod]

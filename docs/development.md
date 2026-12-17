@@ -36,6 +36,9 @@ An automatic launch at sign-in leaves the gallery hidden.
 gallery is inactive, minimized, or hidden, it sends them through `TrayIcon` to Windows.
 Manual refresh confirmations use the same text in both places. The active gallery shows
 warnings and empty-folder results inline and stays quiet during scheduled checks.
+The gallery tracks Bing warnings separately from the latest refresh error. A local scan,
+a folder error, or a paused check leaves the Bing warning suppressed. A successful Bing
+check or a folder change resets it. New downloads and manual results still get feedback.
 When Settings is active and the update button is in view, update results appear inline
 without a duplicate Windows notification.
 
@@ -74,8 +77,9 @@ Use a test Windows profile to verify sign-in, installation, and changes to the d
    field to `WallpaperFolder` and the Save button to `SaveCommand`.
 3. [WallpaperSetupViewModel](../src/Presentation/Settings/WallpaperSetupViewModel.cs) keeps the text as typed.
    For an edited path, `FolderSetting` trims surrounding whitespace and removes a pair of double
-   quotes from File Explorer. `HasFolder` disables **Save**, **Copy path**, and
-   **Open Windows Background settings** if the result is blank.
+   quotes from File Explorer. `HasFolder` disables **Save**, **Open folder**, **Copy folder path**, and
+   **Open Windows Background settings** if the result is blank. **Save** also requires an edit
+   or a sign-in retry. Reversing all edits disables Save unless a retry is pending.
 4. On **Save**, the view model validates a new folder and creates it if necessary. It passes
    changed preferences to [ISettingService.SaveData](../src/Services/Settings/ISettingService.cs). If the folder
    changes, the callback in `ShowWallpaperSetup` starts a gallery refresh.
@@ -170,7 +174,11 @@ The selected row uses the same gradient for its vertical marker.
 Keep the area around photos neutral.
 
 `ThemeMode="System"` in [App.xaml](../src/App.xaml) lets WPF follow the Windows app mode.
-[TrayIcon](../src/Infrastructure/Windows/TrayIcon.cs) creates a new menu each time it opens
+[TrayIcon](../src/Infrastructure/Windows/TrayIcon.cs) keeps one icon until exit. It shows
+the app name and `AppMenuCommands.Status` in the tooltip, up to 127 characters. Changes to
+power or network settings alone do not refresh the tooltip.
+
+`TrayIcon` creates a new menu each time it opens
 because a closed tray menu has no parent window to refresh its theme resources.
 `App.xaml` loads `ApplicationStyles.xaml` for the whole app. Its `DaywardActionButton` style
 uses the gradient outside contrast themes. Each window and the tray menu load
@@ -188,8 +196,14 @@ to that area. If the saved monitor is missing, it centers the window on the scre
 To reset the layout, exit the app and rename `window-layout.json`.
 
 The [gallery window](../src/Presentation/Gallery/MainWindow.xaml.cs) stacks the list above the preview
-when the window is narrow or tall enough to show two full rows above the preview. In this
-layout, brief messages replace the heading while the toolbar stays available. Keep the access
+when the window is narrow or tall enough to show two full rows above the preview. If the
+stack has less than 340 device-independent units of height after the refresh warning, the
+gallery shows one pane at a time. Keep the list arranged with `Visibility.Hidden` to preserve
+its scroll position. The refresh warning and recovery actions stay outside both panes.
+The gallery uses a minimum target size of 40 × 40 WPF units for the library toolbar,
+Expand, Show in folder and Photo source. The Status button shows the current refresh activity
+and history without starting a scan. In the stacked layout, brief messages replace the heading
+and the toolbar uses icons to leave room for the message. Keep the access
 keys for **Show in folder** and **Photo source** active when only their icons fit.
 Use `ScrollableText` for read-only captions and messages that need keyboard focus only when
 the text overflows.
@@ -222,9 +236,10 @@ The user file, `appsettings.json` in the active app data folder, is separate fro
 files. Saving removes values that match the active defaults and preserves unknown keys.
 Installed copies always save `RunOnStartup` so the Windows startup entry cannot override a saved choice.
 
-Select **Reset to defaults** to restore the default folder, startup choice, automatic updates,
-and initial image count. **Cancel** discards the draft. **Save** and **Open Windows Background settings**
-apply it. Reset leaves photos in place.
+**Reset to defaults** is available when the draft folder, sign-in choice, automatic Bing downloads
+or automatic updates differ from the embedded defaults. Reset changes only these four fields in
+the draft. **Cancel** discards the draft. **Save** applies it and omits the default folder override.
+Reset preserves `InitialLoadingImageCount`, unrelated JSON entries and photos.
 
 Restart after editing the file by hand. If startup reports a settings error, select **Open settings folder**. Repair
 the file or move it to use the defaults, then select **Retry**.
@@ -238,6 +253,8 @@ Startup reports a settings error if a value has the wrong JSON type.
   for new installs. Users can clear it during installation or later in **Settings…**.
   Upgrades keep the saved choice or use the existing Windows startup entry when the settings file
   has no choice saved.
+- `AutomaticBingDownloads` defaults to true in both configurations and for existing files
+  that omit it. Saving a change triggers a gallery scan.
 - `AutomaticUpdates` defaults to true in the base settings and false in the development settings.
   Clearing **Automatically update Dayward Gallery** in Settings cancels a background
   download on save. A manual check still installs an available update and restarts the app.
@@ -248,8 +265,13 @@ Startup reports a settings error if a value has the wrong JSON type.
 
 The gallery scans the selected folder on startup and after folder changes. It also scans every
 five minutes unless Windows Energy Saver is on.
-Refresh from the gallery or tray, or press **Alt+R** to scan immediately. The scan lists JPEG,
-PNG, and BMP files directly in the folder. On startup, the gallery can show the selected
+Select **Refresh folder** in the gallery or tray, or press **F5** or **Alt+R**. These actions
+scan local files only, even when automatic downloads are on. The scan lists JPEG,
+PNG, and BMP files directly in the folder. Settings and the empty gallery explain this
+limit and that changing folders leaves existing photos in place.
+The retry command, label and empty gallery hint use the same refresh mode. A Bing failure
+with automatic downloads on offers **Retry Bing**. All other failures offer **Retry folder scan**.
+On startup, the gallery can show the selected
 folder's SQLite index while the first scan runs.
 
 [WallpaperLibrary](../src/Services/Wallpapers/WallpaperLibrary.cs) reads index rows without EF Core
@@ -258,43 +280,88 @@ edited photo's ID. It removes missing paths and rows from other folders only aft
 the entire folder. A failed or canceled scan preserves the previous index.
 
 [MainViewModel](../src/Presentation/Gallery/MainViewModel.cs) keeps the full list in modification order,
-newest first. The header counts all indexed photos. The bound list adds up to 10 rows as you
+newest first. Before paging, the gallery filters by source and searches filenames and Bing
+titles with `OrdinalIgnoreCase`. Bing requires `ImageInfo.BingDetails`. The library checks
+the file path, modification time and length and reads the saved archive entry. Photos
+without matching, readable details appear under Local regardless of filename.
+The header counts all matches. Folder status uses the full index count.
+Refresh reapplies both filters, including after credit updates. Changing folders or emptying
+the folder resets the source to All and clears the search.
+The bound list adds up to 10 rows as you
 approach its end. Typing in the list searches the loaded rows by `ImageInfo.DisplayName`.
 Refresh keeps the selected path in the same folder. If it disappears, the gallery selects the
 same row or the new last row. The window keeps the top row stable when it adds a page.
 
+The expanded viewer uses the same selection and filtered order. **Next** loads another
+page when needed. The position counts all matches. Left and Right navigate at **Fit**
+and pan when zoomed. A change to the path or modification time resets the zoom.
+The viewer shows zoom as a multiple of **Fit**. At a limit, focus moves from a zoom
+button that becomes disabled to the available zoom button. Double-click at **Fit**
+returns to the gallery. Both views bind **Set as wallpaper** to `SetWallpaperCommand`.
+Only the visible button handles **Alt+S**, including when its label has zero width.
+
 [WallpaperImage](../src/Presentation/Gallery/WallpaperImage.cs) decodes images off the UI thread.
 One full-size preview and two 152-pixel-wide thumbnails can decode at the same time.
+The preview uses the decoded bitmap dimensions and the length of the same file stream.
+It formats the size with the current culture and decimal units (1 kB = 1,000 bytes).
+The details clear when the preview reloads and appear only after a successful decode.
 The control loads each bitmap into memory, freezes it for use on the UI thread, and closes
 the file. It ignores results from earlier requests when the selection changes, WPF reuses
-a row, or the gallery hides. A failed decode shows **Preview unavailable.** The gallery
-checks the selected file once per second while visible and reports a missing file separately.
+a row, or the gallery hides. Only the full-size preview can enable **Set as wallpaper**.
+
+The view reports the load state to `MainViewModel`, which ignores results for an old selection.
+If decoding fails, **Retry preview** reads the file again without checking Bing.
+Selection starts the preview without waiting for a file check. While visible, the gallery
+checks the selected file on a worker thread once per second. It skips ticks while a check
+is pending and ignores results after selection changes, hide or shutdown. **Show in folder**
+and **Set as wallpaper** each verify the file again before acting.
+
+**Browse** checks the initial folder on a worker thread. If the user changes the path or
+closes Settings during the check, the app discards the result and skips the dialog.
+
+The gallery starts with **Keep current**. The position choice lasts for the gallery session
+and is independent of preview zoom. Only **Set as wallpaper** calls `SetDesktopWallpaper`.
+With **Keep current**, it skips the position registry values. For an explicit position,
+it saves `WallpaperStyle` and `TileWallpaper` before writing them and attempts to restore
+both if the second write or the Windows wallpaper call fails.
 
 ## Bing downloads
 
-After the local scan, `MainViewModel` calls
+For automatic downloads or an explicit Bing check, `MainViewModel` scans the folder and calls
 [IBingDownloaderService.CheckAsync](../src/Services/Wallpapers/IBingDownloaderService.cs).
 [BingDownloaderService](../src/Services/Wallpapers/BingDownloaderService.cs) can return several
 [BingDownloadResult](../src/Services/Wallpapers/BingDownloadResult.cs) flags together.
 `Downloaded` or `MetadataUpdated` triggers a second scan. If `Failed` is also set, the gallery
-shows the new photos or credits and offers **Retry**. See the offline retry test in
+shows the new photos or credits and offers **Retry Bing** when automatic downloads are on. See the offline retry test in
 [MainViewModelTests](../tests/Presentation/Gallery/MainViewModelTests.cs).
 
 The downloader uses the Windows region and preferred language. Its first check requests two
 overlapping archive pages for up to 15 dates. The app keeps completed files if a download fails.
 `bing-wallpaper.json` records the check time, archive status, and latest publication date from
 the last completed check. It also tracks the Bing market and metadata backfill status.
+`LastSuccessfulCheck` retains the last success across failed attempts. For older files, use
+`CheckedAt` only if the attempt succeeded. Skipped and paused checks leave the time unchanged.
+The gallery tracks the most recent local scan separately for the current folder and session.
 
-Each gallery scan checks whether Bing is due. Successful checks are due after 12 hours and
+With automatic downloads off, only **Check Bing now** in the gallery or tray can call the downloader.
+A folder change during a one-time check starts a new scan under the saved preference.
+
+With automatic downloads on, each automatic scan checks whether Bing is due. Successful checks are due after 12 hours and
 failed checks after 15 minutes. A folder change makes the check due immediately.
 
 Before each automatic archive or image request, the downloader checks Energy Saver and the
 cost of the default Internet connection. It pauses if Energy Saver is on, the cost is metered,
 unknown or pending, or Windows reports no network. If the cost API is unsupported or inaccessible,
-the normal schedule applies. Manual refresh and Retry bypass these checks.
+the normal schedule applies. **Check Bing now** or **Retry Bing** bypasses the schedule and
+Energy Saver. After the folder scan, `AppMenuCommands` checks the current network cost.
+On metered connections, only **Check Bing** allows the downloader to run. The default
+**Refresh folder only** and dismissal leave the Bing check state unchanged. A manual
+request during a scan asks for feedback on that scan and keeps its original permissions.
 
 A request in progress can finish. A pause keeps completed photos and credits and leaves
 `bing-wallpaper.json` unchanged so the next scheduled scan can retry immediately.
+The gallery shows the pause in the refresh footer without a warning or Retry button.
+If the result also includes `Failed`, the failure message and Retry take priority.
 
 The downloader reads the recent archive and stops when
 it reaches the last completed publication date. It checks a second page if needed to fill a
@@ -316,10 +383,13 @@ or modification time loses its displayed details until the downloader verifies i
 
 ## Wallpaper setup
 
-Open **Settings** from the gallery or tray menu. **Copy path** expands environment variables
-and copies the full path without enclosing quotes. It leaves the draft unsaved and does not
-create the folder. **Open Windows Background settings** checks the folder and saves edits
-before opening Windows Settings. The app's Settings window stays open.
+Open **Settings** from the gallery or tray menu. **Open folder** opens the existing draft folder
+in File Explorer without applying edits. **Windows slideshow** shows `FullFolderPath`, the same
+path that **Copy folder path** uses. It expands environment variables and removes enclosing
+quotes without checking the file system while the user types. Only **Copy folder path** writes
+to the clipboard. Neither slideshow action creates a folder or applies edits.
+The draft stays open even if Windows cannot open
+the page. Select **Save** to create a new folder before choosing it for a slideshow.
 
 **Save** lets you change preferences while the existing photo folder is offline. An unavailable
 new folder or a settings file error keeps the draft open and the active settings in use.
@@ -377,8 +447,13 @@ self-contained executable for 64-bit Windows. The same executable installs the a
 ### Installation and update handoff
 
 With automatic updates enabled, the installed app checks GitHub at startup and every 12 hours.
-The app retries a failed check or download after about an hour. Exit and uninstall can cancel
-a download. The app verifies the size, SHA-256 digest, and file version before it saves
+The app retries a failed check or download after about an hour. Tray **Exit** prompts only
+when Settings has unsaved edits. **Return to Settings** is the default. **Esc** also keeps
+the draft and leaves background work running. Exit and uninstall share one confirmation
+guard so a restart waits for the decision. Only a confirmed exit or uninstall cancels an
+active download when edits are pending.
+
+The app verifies the size, SHA-256 digest, and file version before it saves
 `DaywardGallery.pending` and `DaywardGallery.pending.json` in the installation folder.
 The app discards incomplete or invalid downloads on startup.
 

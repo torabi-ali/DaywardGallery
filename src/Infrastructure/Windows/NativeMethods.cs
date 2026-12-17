@@ -26,20 +26,74 @@ public static partial class NativeMethods
         Span = 5
     }
 
-    public static void SetWallpaper(string wallpaper, WallpaperStyle wallpaperStyle = WallpaperStyle.Fill, bool tileWallpaper = false)
+    public static void SetWallpaper(string wallpaper, WallpaperStyle wallpaperStyle = WallpaperStyle.Fill,
+        bool tileWallpaper = false) =>
+        SetDesktopWallpaper(wallpaper, tileWallpaper ? WallpaperStyle.Tile : wallpaperStyle);
+
+    internal static void SetDesktopWallpaper(string wallpaper, WallpaperStyle? position)
     {
         if (!File.Exists(wallpaper))
         {
             throw new FileNotFoundException("The selected wallpaper file is unavailable.", wallpaper);
         }
 
+        void Apply() => ApplyDesktopWallpaper(wallpaper, SystemParametersInfo);
+        if (position is null)
+        {
+            Apply();
+            return;
+        }
+
         using var registryKey = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", true)
             ?? throw new IOException("The Windows desktop registry key is unavailable.");
-        var (style, tile) = WallpaperRegistryValues(tileWallpaper ? WallpaperStyle.Tile : wallpaperStyle);
-        registryKey.SetValue("WallpaperStyle", style);
-        registryKey.SetValue("TileWallpaper", tile);
+        ApplyWithPosition(position.Value, registryKey.GetValue, (name, value) =>
+        {
+            if (value is null)
+            {
+                registryKey.DeleteValue(name, throwOnMissingValue: false);
+            }
+            else
+            {
+                registryKey.SetValue(name, value);
+            }
+        }, Apply);
+    }
 
-        ApplyDesktopWallpaper(wallpaper, SystemParametersInfo);
+    internal static void ApplyWithPosition(WallpaperStyle position, Func<string, object?> read,
+        Action<string, object?> write, Action apply)
+    {
+        var (style, tile) = WallpaperRegistryValues(position);
+        var previousStyle = read("WallpaperStyle");
+        var previousTile = read("TileWallpaper");
+        write("WallpaperStyle", style);
+        try
+        {
+            write("TileWallpaper", tile);
+            apply();
+        }
+        catch (Exception failure)
+        {
+            List<Exception> errors = [failure];
+            Restore("WallpaperStyle", previousStyle);
+            Restore("TileWallpaper", previousTile);
+            if (errors.Count > 1)
+            {
+                throw new IOException("Could not restore the desktop position.", new AggregateException(errors));
+            }
+            throw;
+
+            void Restore(string name, object? value)
+            {
+                try
+                {
+                    write(name, value);
+                }
+                catch (Exception restoreFailure)
+                {
+                    errors.Add(restoreFailure);
+                }
+            }
+        }
     }
 
     internal static (string Style, string Tile) WallpaperRegistryValues(WallpaperStyle style) => style switch

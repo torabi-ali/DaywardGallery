@@ -103,7 +103,9 @@ public class BingDownloaderServiceTests
             initialResult |= BingDownloadResult.MetadataUpdated;
         }
 
-        Assert.AreEqual(initialResult, await CheckAsync(CreateService(handler, clock), folder));
+        var initialService = CreateService(handler, clock);
+        Assert.AreEqual<DateTimeOffset?>(upgrade ? Start : null, initialService.LastSuccessfulCheck);
+        Assert.AreEqual(initialResult, await CheckAsync(initialService, folder));
         Assert.HasCount(15, Directory.GetFiles(folder));
         var oldest = Path.Combine(folder, "Bing-20261122.jpg");
         Assert.AreEqual(new DateTime(2026, 11, 22), File.GetLastWriteTime(oldest).Date);
@@ -181,7 +183,7 @@ public class BingDownloaderServiceTests
         latest = latest.AddDays(daysAway);
 
         var viewModel = new MainViewModel(new ApplicationSettings { BasePath = folder }, new WallpaperLibrary(db),
-            NullLogger<MainViewModel>.Instance, action => action(), _ => { }, bingDownloader: CreateService(handler, clock));
+            NullLogger<MainViewModel>.Instance, action => action(), (_, _) => { }, bingDownloader: CreateService(handler, clock));
         await viewModel.Initialization;
 
         var expectedCount = Math.Min(15, daysAway);
@@ -330,6 +332,7 @@ public class BingDownloaderServiceTests
 
         online = true;
         var restarted = CreateService(handler, clock);
+        Assert.IsNull(restarted.LastSuccessfulCheck);
         clock.Now = Start.AddMinutes(15).AddSeconds(-1);
         Assert.AreEqual(BingDownloadResult.Failed, await CheckAsync(restarted, folder));
         Assert.AreEqual(2, checks);
@@ -339,9 +342,16 @@ public class BingDownloaderServiceTests
         Assert.AreEqual(4, checks);
         CollectionAssert.AreEqual(photo, File.ReadAllBytes(Path.Combine(folder, "Bing-20261206.jpg")));
 
+        var success = clock.Now;
+        Assert.AreEqual(success, restarted.LastSuccessfulCheck);
         clock.Now = clock.Now.AddMinutes(15);
         Assert.AreEqual(BingDownloadResult.Current, await CheckAsync(restarted, folder));
         Assert.AreEqual(4, checks);
+        Assert.AreEqual(success, restarted.LastSuccessfulCheck);
+
+        online = false;
+        Assert.AreEqual(BingDownloadResult.Failed, await restarted.CheckAsync(folder, true, CancellationToken.None));
+        Assert.AreEqual(success, CreateService(handler, clock).LastSuccessfulCheck);
     }
 
     [TestMethod]
@@ -383,7 +393,10 @@ public class BingDownloaderServiceTests
         });
         var downloader = CreateService(handler, new TestClock(Start));
         var viewModel = new MainViewModel(new ApplicationSettings { BasePath = folder }, new WallpaperLibrary(db),
-            NullLogger<MainViewModel>.Instance, action => action(), _ => { }, bingDownloader: downloader);
+            NullLogger<MainViewModel>.Instance, action => action(), (_, _) => { }, bingDownloader: downloader)
+        {
+            AllowManualBingCheck = () => true
+        };
         await viewModel.Initialization;
 
         Assert.AreEqual(existing, viewModel.SelectedImage?.Path);
@@ -397,7 +410,9 @@ public class BingDownloaderServiceTests
         await viewModel.RefreshAsync();
         Assert.AreEqual(2, archiveChecks);
         Assert.IsTrue(viewModel.CanRetryRefresh);
-        await viewModel.RefreshAsync(announceResult: true);
+        await viewModel.RefreshAsync(manual: true);
+        Assert.AreEqual(2, archiveChecks);
+        await viewModel.CheckBingAsync();
 
         Assert.AreEqual(4, archiveChecks);
         Assert.AreEqual(1, savedOlderDownloads);
@@ -407,7 +422,7 @@ public class BingDownloaderServiceTests
         Assert.IsTrue(await db.Images.AnyAsync(image => image.Path == Path.Combine(folder, "Bing-20261206.jpg")));
         CollectionAssert.AreEqual(photo, File.ReadAllBytes(existing));
 
-        await viewModel.RefreshAsync(announceResult: true);
+        await viewModel.CheckBingAsync();
         Assert.AreEqual(5, archiveChecks);
     }
 
@@ -488,7 +503,7 @@ public class BingDownloaderServiceTests
         var downloader = CreateService(handler, new TestClock(Start));
         string? copied = null;
         var viewModel = new MainViewModel(new ApplicationSettings { BasePath = folder }, library,
-            NullLogger<MainViewModel>.Instance, action => action(), _ => { }, bingDownloader: downloader,
+            NullLogger<MainViewModel>.Instance, action => action(), (_, _) => { }, bingDownloader: downloader,
             copyText: text => copied = text);
         await viewModel.Initialization;
 

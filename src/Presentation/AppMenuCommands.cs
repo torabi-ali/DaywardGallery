@@ -22,11 +22,13 @@ internal sealed class AppMenuCommands : BaseViewModel
     private bool _backgroundCheck;
     private CancellationTokenSource? _download;
     private Task _checkTask = Task.CompletedTask;
-    private readonly UninstallPrompt _uninstallPrompt = new();
+    private readonly ExitPrompt _exitPrompt = new();
     private bool _exiting;
 
     public RelayCommand ToggleGallery { get; }
     public RelayCommand Refresh { get; }
+    public RelayCommand CheckBing => _gallery.CheckBingCommand;
+    public string RefreshDetails => $"{_gallery.RefreshStatus}\n{_gallery.RefreshHistory}";
     public RelayCommand OpenFolder { get; }
     public RelayCommand WallpaperSetup { get; }
     private bool GalleryShown => _window.IsVisible && _window.WindowState != WindowState.Minimized;
@@ -37,9 +39,6 @@ internal sealed class AppMenuCommands : BaseViewModel
     public bool IsInstalled => WindowsInstallation.IsInstalled;
     public Version InstalledVersion => WindowsInstallation.CurrentVersion;
     public string UpdateMenuText => "Chec_k for and install updates";
-    internal bool IsBusy => _gallery.IsRefreshing || _maintenanceStage == MaintenanceStage.Checking;
-    internal bool IsUpdating => _maintenanceStage is MaintenanceStage.Downloading or MaintenanceStage.Verifying
-        or MaintenanceStage.WaitingForSettings or MaintenanceStage.Restarting;
     public string? UpdateStatus
     {
         get => _maintenanceStage switch
@@ -51,7 +50,7 @@ internal sealed class AppMenuCommands : BaseViewModel
             _ => field
         }; private set;
     }
-    public string Status => _uninstallPrompt.IsOpen ? "Confirm uninstall" : _maintenanceStage switch
+    public string Status => _exitPrompt.Status ?? _maintenanceStage switch
     {
         MaintenanceStage.Uninstalling => "Preparing to uninstall…",
         null => _gallery.RefreshStatus,
@@ -72,6 +71,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         _createUpdater = createUpdater;
         _window = window;
         _gallery = gallery;
+        gallery.AllowManualBingCheck = () => AllowManualBingCheck(
+            WindowsBackgroundActivity.ReadNetworkCost().Metered, DialogOwner,
+            (handle, page) => Forms.TaskDialog.ShowDialog(handle, page));
         ToggleGallery = new(() =>
         {
             if (GalleryShown)
@@ -87,7 +89,7 @@ internal sealed class AppMenuCommands : BaseViewModel
         {
             if (!_exiting)
             {
-                await gallery.RefreshAsync(announceResult: true);
+                await gallery.RefreshAsync(manual: true);
             }
         }, () => !_exiting);
         OpenFolder = new(app.OpenWallpapersFolder);
@@ -102,13 +104,14 @@ internal sealed class AppMenuCommands : BaseViewModel
             if (args.PropertyName is nameof(MainViewModel.RefreshStatus) or nameof(MainViewModel.IsRefreshing))
             {
                 RaisePropertyChanged(nameof(Status));
+                RaisePropertyChanged(nameof(RefreshDetails));
             }
         };
     }
 
     private bool CanManage() => IsInstalled && _maintenanceStage is null && CanExit;
 
-    private bool CanExit => !_exiting && !_uninstallPrompt.IsOpen && (_maintenanceStage is null || _download is not null);
+    private bool CanExit => !_exiting && !_exitPrompt.IsOpen && (_maintenanceStage is null || _download is not null);
 
     internal void SetAutomaticUpdates(bool enabled)
     {
@@ -158,7 +161,7 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
         try
         {
-            if (_uninstallPrompt.Show(ConfirmUninstall, () => _download?.Cancel()))
+            if (_exitPrompt.Show("Confirm uninstall", ConfirmUninstall, () => _download?.Cancel()))
             {
                 SetMaintenanceStage(MaintenanceStage.Uninstalling);
                 _logger.LogInformation("Uninstall confirmed. Preparing to exit.");
@@ -192,11 +195,22 @@ internal sealed class AppMenuCommands : BaseViewModel
             return;
         }
 
+        if (prepareExit is null)
+        {
+            var setup = _app.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault();
+            if (!_exitPrompt.ShowTrayExit(setup, _app.ShowWindow,
+                (handle, page) => Forms.TaskDialog.ShowDialog(handle, page), () => _download?.Cancel()))
+            {
+                RaisePropertyChanged(nameof(Status));
+                CommandManager.InvalidateRequerySuggested();
+                return;
+            }
+        }
+
         _exiting = true;
         CommandManager.InvalidateRequerySuggested();
         try
         {
-            _download?.Cancel();
             await _checkTask;
             await _app.ExitAsync(prepareExit);
         }
@@ -299,9 +313,9 @@ internal sealed class AppMenuCommands : BaseViewModel
             SetMaintenanceStage(MaintenanceStage.Verifying);
             await ReleaseUpdates.VerifyForRestartAsync(WindowsInstallation.PendingExecutable, InstalledVersion, update);
             cancellationToken.ThrowIfCancellationRequested();
-            if (_uninstallPrompt.IsOpen)
+            if (_exitPrompt.IsOpen)
             {
-                await _uninstallPrompt.Closed;
+                await _exitPrompt.Closed;
                 cancellationToken.ThrowIfCancellationRequested();
                 continue;
             }
@@ -374,6 +388,31 @@ internal sealed class AppMenuCommands : BaseViewModel
 
     private Window? DialogOwner => _app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
         ?? (GalleryShown ? _window : null);
+
+    internal static bool AllowManualBingCheck(bool metered, Window? owner,
+        Func<IntPtr, Forms.TaskDialogPage, Forms.TaskDialogButton> show)
+    {
+        if (!metered)
+        {
+            return true;
+        }
+
+        var local = new Forms.TaskDialogButton("&Refresh folder only");
+        var check = new Forms.TaskDialogButton("&Check Bing");
+        var page = new Forms.TaskDialogPage
+        {
+            Caption = WindowsInstallation.ProductName,
+            Heading = "Check Bing on a metered connection?",
+            Text = "Downloading wallpapers can use mobile data and may cost extra. " +
+                "You can refresh your folder without downloading wallpapers.",
+            AllowCancel = true,
+            DefaultButton = local
+        };
+        page.Buttons.Add(local);
+        page.Buttons.Add(check);
+        var handle = owner is null ? IntPtr.Zero : new WindowInteropHelper(owner).Handle;
+        return show(handle, page) == check;
+    }
 
     private bool ConfirmUninstall()
     {

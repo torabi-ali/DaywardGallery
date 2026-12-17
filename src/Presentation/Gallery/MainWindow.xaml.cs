@@ -14,7 +14,10 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _toastTimer;
     private readonly MainViewModel _gallery;
     private UIElement? _previousFocus;
+    private bool _singlePane;
+    private bool _showList;
     private const double ZoomStep = 1.25;
+    private const double MaxZoom = 8;
     private double _zoom = 1;
     private Vector _pan;
     private Point _dragPosition;
@@ -27,7 +30,7 @@ public partial class MainWindow : Window
         {
             Interval = TimeSpan.FromSeconds(1)
         };
-        _selectedFileTimer.Tick += (_, _) => _gallery.CheckSelectedFile();
+        _selectedFileTimer.Tick += (_, _) => _ = _gallery.CheckSelectedFileAsync();
         _toastTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
         {
             Interval = TimeSpan.FromSeconds(8)
@@ -57,32 +60,70 @@ public partial class MainWindow : Window
         var previewHeight = width / aspectRatio + detailsHeight;
         // Stack when two columns cannot fit, or there is room above the preview for two full rows.
         var stacked = width < 580 || height >= previewHeight + 168;
+        // Allow for the library toolbar, one full row, and the preview with its actions.
+        var singlePane = stacked && height < 376;
+        if (singlePane && !_singlePane)
+        {
+            _showList = Library.IsKeyboardFocusWithin;
+        }
+        _singlePane = singlePane;
         var maxLibraryWidth = Math.Clamp(width * 0.36, 260, 360);
         var libraryWidth = Math.Clamp(width - (height - detailsHeight) * aspectRatio - 16, 260, maxLibraryWidth);
         var fill = new GridLength(1, GridUnitType.Star);
         LibraryColumn.Width = stacked ? fill : new GridLength(libraryWidth);
         PreviewColumn.Width = stacked ? new GridLength(0) : fill;
-        var minimumLibraryHeight = height < 420 ? 100 : 160;
-        LibraryRow.Height = stacked ? new GridLength(Math.Max(minimumLibraryHeight, height - previewHeight - 8)) : fill;
-        PreviewRow.Height = stacked ? fill : new GridLength(0);
+        var minimumLibraryHeight = height < 420 ? 180 : 196;
+        // A half-pixel row can make the rounded grid alternate between two heights on resize.
+        var scale = VisualTreeHelper.GetDpi((Visual)sender).DpiScaleY;
+        var libraryHeight = Math.Max(minimumLibraryHeight, height - previewHeight - 8);
+        LibraryRow.Height = stacked && !singlePane
+            ? new GridLength(Math.Round(libraryHeight * scale) / scale) : fill;
+        PreviewRow.Height = stacked && !singlePane ? fill : new GridLength(0);
         PositionPreview();
 
         // In a single column, use the heading space and leave both toolbar buttons uncovered.
         ToastPanel.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        ToastPanel.Margin = stacked ? new Thickness(0, 0, 76, 0) : new Thickness(8);
         ToastPanel.Padding = stacked ? new Thickness(8, 4, 8, 4) : new Thickness(12, 8, 12, 8);
-        UpdateHeading();
+    }
+
+    private void ShowRefreshStatus(object sender, RoutedEventArgs e) =>
+        MessageBox.Show(this, AutomationProperties.GetHelpText(StatusButton), "Refresh status",
+            MessageBoxButton.OK, MessageBoxImage.Information);
+
+    private void LibrarySizeChanged(object sender, SizeChangedEventArgs e) => UpdateHeading();
+
+    private void SwitchView(object sender, RoutedEventArgs e)
+    {
+        _showList = !_showList;
+        PositionPreview();
     }
 
     private void PositionPreview()
     {
+        var canSwitch = _singlePane && !IsExpanded && PhotoList.SelectedItem is not null;
+        var restoreFocus = SwitchViewButton.IsKeyboardFocused && !canSwitch;
+        SwitchViewButton.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
+        SwitchViewButton.Content = _showList ? "Show photo" : "Show list";
+        var top = canSwitch ? new Thickness(0, 36, 0, 0) : new Thickness(0);
+        // Keep the virtualized list arranged at its current scroll position.
+        Library.Margin = top;
+        Library.Visibility = IsExpanded || (canSwitch && !_showList) ? Visibility.Hidden : Visibility.Visible;
+        Preview.Visibility = PhotoList.SelectedItem is null || (canSwitch && _showList)
+            ? Visibility.Collapsed : Visibility.Visible;
         var stacked = !LibraryRow.Height.IsStar;
-        Grid.SetColumn(Preview, IsExpanded || stacked ? 0 : 1);
+        Grid.SetColumn(Preview, IsExpanded || stacked || _singlePane ? 0 : 1);
         Grid.SetRow(Preview, !IsExpanded && stacked ? 1 : 0);
         Grid.SetColumnSpan(Preview, IsExpanded ? 2 : 1);
         Grid.SetRowSpan(Preview, IsExpanded ? 2 : 1);
-        Preview.Margin = IsExpanded ? new Thickness(0)
+        Preview.Margin = IsExpanded || _singlePane ? top
             : stacked ? new Thickness(0, 8, 0, 0) : new Thickness(16, 0, 0, 0);
+        ToastPanel.Margin = canSwitch ? new Thickness(112, 0, 0, 0)
+            : stacked || _singlePane ? new Thickness(0, 0, 136, 0) : new Thickness(8);
+        UpdateHeading();
+        if (restoreFocus && (_showList || !ExpandButton.Focus()))
+        {
+            PhotoList.Focus();
+        }
     }
 
     private void PhotoMouseDown(object sender, MouseButtonEventArgs e)
@@ -92,9 +133,16 @@ public partial class MainWindow : Window
             _dragPosition = e.GetPosition(PhotoViewport);
             e.Handled = PhotoViewport.CaptureMouse();
         }
-        else if (e.ClickCount == 2)
+        else if (e.ClickCount == 2 && _zoom == 1)
         {
-            ExpandPhoto(sender, e);
+            if (IsExpanded)
+            {
+                BackToGallery(sender, e);
+            }
+            else
+            {
+                ExpandPhoto(sender, e);
+            }
         }
     }
 
@@ -108,14 +156,59 @@ public partial class MainWindow : Window
         _previousFocus = Keyboard.FocusedElement as UIElement;
         BackButton.Visibility = Visibility.Visible;
         BackButton.Focus();
-        // Keep the virtualized list arranged at its current scroll position.
-        Library.Visibility = Visibility.Hidden;
-        Caption.Visibility = Actions.Visibility = Visibility.Collapsed;
+        FitPhoto(sender, e);
+        PhotoDetails.Visibility = Actions.Visibility = Visibility.Collapsed;
         PositionPreview();
+        AnnounceStatus(PhotoPosition);
+    }
+
+    private void PhotoPositionUpdated(object sender, DataTransferEventArgs e)
+    {
+        if (IsExpanded)
+        {
+            AnnounceStatus(PhotoPosition);
+        }
+    }
+
+    private void NavigationEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is Button { IsEnabled: false, IsKeyboardFocused: true })
+        {
+            BackButton.Focus();
+        }
+    }
+
+    private void ResultCountUpdated(object sender, DataTransferEventArgs e)
+    {
+        if (!_gallery.IsRefreshing || _gallery.SearchText.Length > 0 ||
+            _gallery.SelectedSource != MainViewModel.PhotoSource.All)
+        {
+            AnnounceStatus((TextBlock)sender);
+        }
+    }
+
+    private void ClearSearch(object sender, RoutedEventArgs e)
+    {
+        PhotoSearch.Clear();
+        PhotoSearch.Focus();
     }
 
     private void GalleryPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && _gallery.TotalImageCount > 0)
+        {
+            if (IsExpanded)
+            {
+                BackToGallery(sender, e);
+            }
+            _showList = true;
+            PositionPreview();
+            PhotoSearch.Focus();
+            PhotoSearch.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
         if (!IsExpanded)
         {
             return;
@@ -130,8 +223,23 @@ public partial class MainWindow : Window
 
         if (Preview.IsKeyboardFocusWithin && Keyboard.Modifiers == ModifierKeys.None)
         {
-            e.Handled = PanPhoto(e.Key);
+            e.Handled = HandleViewerKey(e.Key);
         }
+    }
+
+    internal bool HandleViewerKey(Key key)
+    {
+        if (_zoom == 1 && key is Key.Left or Key.Right)
+        {
+            var command = key == Key.Left ? _gallery.PreviousPhotoCommand : _gallery.NextPhotoCommand;
+            if (command.CanExecute(null))
+            {
+                command.Execute(null);
+            }
+            return true;
+        }
+
+        return PanPhoto(key);
     }
 
     internal bool PanPhoto(Key key)
@@ -152,6 +260,39 @@ public partial class MainWindow : Window
 
         PanTo(_pan + offset);
         return true;
+    }
+
+    private async void PreviewLoadChanged(object? sender, EventArgs e)
+    {
+        if (PreviewImage.Photo is { } photo)
+        {
+            _gallery.SetPreviewReady(photo, PreviewImage.Source is not null);
+            if (IsVisible && PreviewImage.LoadFailed && photo == _gallery.PreviewPhoto)
+            {
+                await _gallery.CheckSelectedFileAsync();
+                if (photo == _gallery.PreviewPhoto && PreviewImage.LoadFailed && IsVisible)
+                {
+                    AnnounceStatus(PreviewError);
+                }
+            }
+        }
+    }
+
+    private void RetryPreview(object sender, RoutedEventArgs e)
+    {
+        if (IsExpanded)
+        {
+            BackButton.Focus();
+        }
+        else if (_singlePane)
+        {
+            SwitchViewButton.Focus();
+        }
+        else
+        {
+            PhotoList.Focus();
+        }
+        PreviewImage.Reload();
     }
 
     private void PreviewPhotoChanged(object? sender, EventArgs e)
@@ -175,30 +316,52 @@ public partial class MainWindow : Window
     {
         FitPhoto(sender, e);
         BackButton.Visibility = Visibility.Collapsed;
-        Library.Visibility = Caption.Visibility = Actions.Visibility = Visibility.Visible;
+        PhotoDetails.Visibility = Actions.Visibility = Visibility.Visible;
+        _showList = _singlePane;
         PositionPreview();
-        UpdateHeading();
-        if (_previousFocus?.Focus() != true)
+        if (PhotoList.SelectedItem is { } selected)
         {
-            PhotoList.Focus();
+            PhotoList.ScrollIntoView(selected);
+        }
+        if (_singlePane || _previousFocus is ListBoxItem || _previousFocus?.Focus() != true)
+        {
+            if (PhotoList.SelectedIndex >= 0)
+            {
+                PhotoList.UpdateLayout();
+            }
+            if (PhotoList.ItemContainerGenerator.ContainerFromIndex(PhotoList.SelectedIndex) is ListBoxItem row)
+            {
+                row.Focus();
+            }
+            else
+            {
+                PhotoList.Focus();
+            }
         }
         _previousFocus = null;
     }
 
     private void PreviewSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var compact = e.NewSize.Height < 220;
+        var compact = e.NewSize.Height < 260;
         PhotoTitle.FontSize = compact ? 16 : 20;
         Caption.MaxHeight = compact ? 24 : e.NewSize.Height < 360 ? 72 : 128;
-        Caption.Margin = new Thickness(0, compact ? 4 : 10, 0, 0);
+        PhotoDetails.Margin = new Thickness(0, compact ? 4 : 10, 0, 0);
+        PositionLabel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         Actions.Margin = new Thickness(0, compact ? 4 : 12, 0, 0);
         UpdatePhotoStatusHeight();
 
-        // Keep AccessText active for Alt+D and Alt+P even when only the icons fit.
-        var showFolder = e.NewSize.Width >= 380;
+        // Keep access keys active even when only the icons fit.
+        static void SetLabel(AccessText label, bool visible)
+        {
+            label.Width = visible ? double.NaN : 0;
+            label.Margin = new Thickness(visible ? 8 : 0, 0, 0, 0);
+        }
+
+        SetLabel(ExpandLabel, e.NewSize.Width >= 380);
+        SetLabel(FolderLabel, e.NewSize.Width >= 380);
+        SetLabel(ViewerWallpaperLabel, e.NewSize.Width >= 420);
         var showSource = e.NewSize.Width >= 444;
-        FolderLabel.Width = showFolder ? double.NaN : 0;
-        FolderLabel.Margin = new Thickness(showFolder ? 8 : 0, 0, 0, 0);
         SourceLabel.Width = showSource ? double.NaN : 0;
         SourceChevron.Visibility = showSource ? Visibility.Visible : Visibility.Collapsed;
         MoreIcon.Visibility = showSource ? Visibility.Collapsed : Visibility.Visible;
@@ -246,12 +409,32 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ZoomBy(double factor, Vector anchor) => SetZoom(Math.Clamp(_zoom * factor, 1, 8), anchor);
+    private void ZoomBy(double factor, Vector anchor)
+    {
+        // Reverse wheel steps can leave a small rounding error at Fit.
+        var zoom = _zoom * factor;
+        SetZoom(zoom < 1.000001 ? 1 : Math.Min(zoom, MaxZoom), anchor);
+    }
 
     private void SetZoom(double zoom, Vector anchor)
     {
         var previous = _zoom;
         _zoom = zoom;
+        if (zoom == MaxZoom && ZoomInButton.IsKeyboardFocused)
+        {
+            ZoomOutButton.Focus();
+        }
+        ZoomInButton.IsEnabled = zoom < MaxZoom;
+        if (zoom == 1 && (ZoomOutButton.IsKeyboardFocused || FitButton.IsKeyboardFocused))
+        {
+            ZoomInButton.Focus();
+        }
+        ZoomOutButton.IsEnabled = FitButton.IsEnabled = zoom > 1;
+        ZoomLevel.Text = $"{zoom:0.##}× Fit";
+        if (previous != zoom)
+        {
+            AnnounceStatus(ZoomLevel);
+        }
         // A scaled corner clip would hide photo details even at maximum zoom.
         PreviewImage.Clip = zoom == 1 ? new RectangleGeometry(new Rect(PreviewImage.RenderSize), 8, 8) : null;
         // Keep the image point under the pointer stationary until an edge is reached.
@@ -318,21 +501,23 @@ public partial class MainWindow : Window
 
     private void PhotoSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        PositionPreview();
         if (PhotoList.SelectedItem is { } selected)
         {
             PhotoList.ScrollIntoView(selected);
         }
     }
 
-    private void GalleryVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    private async void GalleryVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         _selectedFileTimer.IsEnabled = IsVisible;
         if (IsVisible)
         {
-            _gallery.CheckSelectedFile();
+            await _gallery.CheckSelectedFileAsync();
         }
         else
         {
+            _gallery.InvalidateFileCheck();
             HideToast();
         }
     }
@@ -374,9 +559,18 @@ public partial class MainWindow : Window
         UpdateHeading();
     }
 
-    private void UpdateHeading() =>
-        LibraryHeading.Visibility = !LibraryRow.Height.IsStar && ToastPanel.Visibility == Visibility.Visible
-            ? Visibility.Hidden : Visibility.Visible;
+    private void UpdateHeading()
+    {
+        var width = Library.ActualWidth;
+        var toastInHeading = (!LibraryRow.Height.IsStar || (_singlePane && PhotoList.SelectedItem is null))
+            && ToastPanel.Visibility == Visibility.Visible;
+        LibraryHeading.Visibility = toastInHeading ? Visibility.Hidden : Visibility.Visible;
+        var labels = width >= 320 && !toastInHeading;
+        RefreshLabel.Visibility = SettingsLabel.Visibility = StatusLabel.Visibility =
+            labels ? Visibility.Visible : Visibility.Collapsed;
+        LibraryLabel.Visibility = labels && width < 440 ? Visibility.Collapsed : Visibility.Visible;
+        LibraryLabel.FontSize = width < 300 ? 16 : 20;
+    }
 
     private void AnnounceStatus(TextBlock status)
     {
@@ -402,7 +596,7 @@ public partial class MainWindow : Window
     }
 
     private void UpdatePhotoStatusHeight() =>
-        PhotoStatusScroll.MaxHeight = _gallery.PreviewPhoto is null ? 160 : Preview.ActualHeight < 220 ? 20 : 48;
+        PhotoStatusScroll.MaxHeight = _gallery.PreviewPhoto is null ? 160 : Preview.ActualHeight < 260 ? 20 : 48;
 
     private void OpenPhotoSource(object sender, RoutedEventArgs e)
     {

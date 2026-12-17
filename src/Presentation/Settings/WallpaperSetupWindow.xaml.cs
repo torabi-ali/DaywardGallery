@@ -43,18 +43,33 @@ public partial class WallpaperSetupWindow : Window
         FolderPath.SelectAll();
     }
 
-    private void BrowseFolder(object sender, RoutedEventArgs e)
+    internal Func<string, bool> FolderExists { get; set; } = Directory.Exists;
+
+    private async void BrowseFolder(object sender, RoutedEventArgs e) => await BrowseFolderAsync();
+
+    internal async Task BrowseFolderAsync()
     {
-        var picker = new OpenFolderDialog { Title = "Choose a wallpaper folder" };
-        var currentPath = Environment.ExpandEnvironmentVariables(ViewModel.FolderSetting);
-        if (Directory.Exists(currentPath))
+        if (_isPickingFolder)
         {
-            picker.InitialDirectory = Path.GetFullPath(currentPath);
+            return;
         }
 
         try
         {
             _isPickingFolder = true;
+            var folder = ViewModel.FolderSetting;
+            var currentPath = Environment.ExpandEnvironmentVariables(folder);
+            var exists = await Task.Run(() => FolderExists(currentPath));
+            if (_closed.Task.IsCompleted || folder != ViewModel.FolderSetting)
+            {
+                return;
+            }
+
+            var picker = new OpenFolderDialog { Title = "Choose a wallpaper folder" };
+            if (exists)
+            {
+                picker.InitialDirectory = Path.GetFullPath(currentPath);
+            }
             if (picker.ShowDialog(this) == true)
             {
                 ViewModel.SelectBrowsedFolder(picker.FolderName);

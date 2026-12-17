@@ -4,6 +4,31 @@ Build the solution and run the automated tests first. Use disposable folders for
 Use a Windows test profile for desktop, sign-in, installation, and update checks.
 [Build and data paths](development.md)
 
+## Gallery search
+
+1. Use at least 81 photos. Include a Bing photo with a title outside the first page.
+   Select another photo. Press **Ctrl+F** and search for part of the title in mixed case.
+   Repeat with part of its filename. Check the count, selection and preview.
+2. Search for a common term. Tab to the list and use the arrow keys to load more matches.
+   Type a displayed name prefix. Refresh and check that the selection stays on the same photo.
+   Remove that test file and refresh. Check the next row or the last remaining match.
+3. Enter a term with no matches. Check for **No matching photos** and a zero count.
+   Choose **Clear** and check that the original photo returns. Repeat from the expanded
+   preview and at minimum size. Check focus, Narrator announcements and contrast in each
+   theme at 100%, 150% and 200% scaling.
+
+## Photo source
+
+1. Include a verified Bing photo and a local copy named `Bing-20261217.jpg` without credits.
+   Tab to **Source** and use the arrow keys to select **Bing**, **Local** and **All**.
+   Check that only Local and All include the copy. Check the count, selection and preview.
+2. Search for a Bing title and switch to Local. Check for **No matching photos** and a zero
+   count. Choose **Clear** and check that Local stays selected. Refresh after a photo gets
+   Bing credits. Check that the photo moves from Local to Bing. Change folders and check
+   that All is selected and the search field is empty.
+3. Check keyboard focus, the Narrator name, help text and count announcements. Check the
+   minimum window size in light, dark and high contrast at 100%, 150% and 200% scaling.
+
 ## Local gallery
 
 1. In a Windows test profile, unset `DOTNET_ENVIRONMENT` and run the Debug executable directly.
@@ -25,12 +50,40 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
 5. Type the first letters of a loaded local filename in the list. Check the selection, preview,
    filename, and localized date. **Show in folder** should select the file in File Explorer.
    **Set as wallpaper** should apply the photo and show a brief result. Repeat with **Alt+D**
-   and **Alt+S** at minimum width and height. Check that the selected row, full preview, and
-   actions fit. Check the tooltips and keyboard focus on the compact buttons.
-6. Add, replace, and remove other photos. Use **Refresh wallpapers**, then **Alt+R**. Check
+   and **Alt+S** at 320 × 300 with a long title, credits and a Bing failure. At 100%, 150% and
+   200% scaling, check portrait and landscape photos. Check that **Expand photo**, all photo
+   actions and the retry button fit. Scroll the credits and warning. Use Tab and Enter to switch
+   between **Show list** and **Show photo**. Check the button names with Narrator, keyboard
+   focus, tooltips and list scroll position. Resize to two columns and check the same photo
+   stays selected. Repeat in light, dark and high contrast themes.
+
+   In a disposable Windows profile, set the desktop position to Center. Open the gallery
+   and check that the desktop stays unchanged. Tab to **Wallpaper position** and check
+   that Narrator announces **Keep current**. Apply a photo and verify that Windows still
+   uses Center. On a widescreen display, select a portrait photo. Use the keyboard to
+   choose **Fit**. Expand, zoom and return. Confirm that Fit stays selected and the desktop
+   changes only after Alt+S. Check that Fit shows the whole photo. Choose **Fill (may crop)**
+   and apply again. Check that the photo fills the screen and Windows crops the top and bottom.
+6. Add, replace, and remove other photos. Use **Refresh folder**, **F5** and **Alt+R**. Check
    the total and selection. Check the progress bar and the refresh button's status tooltip.
+   Tab to **Refresh status** and press Enter. Check that the activity and both timestamps
+   match the tooltip. Press Esc and check that focus returns. Repeat by touch.
+   At minimum size and 200% scaling, use Narrator and the keyboard to select a photo,
+   press **Alt+X**, then Esc, choose a position and press **Alt+S**. Check focus outlines,
+   names, announcements and unclipped labels in light, dark and high contrast themes.
    Refresh again with unchanged files in wide and stacked layouts. The preview should keep
    its size. The result should leave the refresh and Settings buttons visible.
+
+### Slow or disconnected drive
+
+1. Use a disposable network share. Select a photo and disconnect the share. While Windows
+   checks the file, switch photos and resize the window. Check that the gallery responds
+   and that any missing file message names the current photo.
+2. Hide the gallery during a check. Reconnect the share and restore the gallery. Check
+   that the preview returns and the file actions work.
+3. Disconnect the share again. In Settings, select **Browse…** and edit the path while the
+   check runs. Check that no dialog opens for the old path. Repeat and close Settings.
+   Exit the app during a gallery file check and confirm that it closes without waiting.
 
 ### Missing files and recovery
 
@@ -39,22 +92,27 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
    Check that **Set as wallpaper** and **Show in folder** are disabled. Refresh and check
    that the next photo stays in view. Repeat with the last photo and check the new last
    photo is selected. Use local files so Bing cannot download the deleted photo again.
-2. After a successful Bing check, move all test photos out of the active folder. Wait for the
-   next five-minute scan. A manual refresh or a folder change can download a new wallpaper.
-   Check for **No photos in this folder**, the path, and the supported formats. Tab past the
-   empty list. Select **Choose folder…** and check that **Wallpaper folder** has focus.
+2. After a successful Bing check, leave only a text file and a subfolder in the active folder.
+   Put a JPEG in the subfolder. Wait for the next five-minute scan.
+   **Check Bing now** or a folder change can download a new wallpaper.
+   Check for **No photos in this folder** and the path. Tab past the empty list.
+   Select **Choose folder…** and check that **Wallpaper folder** has focus.
+   Verify that both views explain that only JPEG, PNG, and BMP files directly in the folder
+   appear and that changing folders leaves photos in place.
+   Cancel, add a JPEG directly to the folder and press **F5**. Only this JPEG should appear.
+   Move it back out, press **F5** and select **Choose folder…** again.
    Cancel and resize the window to its minimum size. Use an empty folder with a long path.
    Check that you can scroll to the end of the path and still reach both toolbar buttons.
-   Go offline and press **Alt+R**. Check that the progress bar appears during the scan and
+   Go offline and select **Check Bing now**. Check that the progress bar appears during the scan and
    Bing check. Both recovery buttons must be hidden until the check fails. Confirm that
-   **Retry** and **Choose folder…** then appear. Replace the empty folder with a file at
-   the same path and select **Retry**. Check for **Wallpaper folder unavailable.** and the path.
-   Restore the folder, add one test photo, reconnect, and select **Retry**. Check that the
+   **Retry Bing** and **Choose folder…** then appear. Replace the empty folder with a file at
+   the same path and select **Retry Bing**. Check for **Wallpaper folder unavailable.** and the path.
+   Restore the folder, add one test photo, reconnect, and select **Retry folder scan**. Check that the
    first row is selected, the preview appears, and the empty message disappears.
 3. Rename the selected folder and put a file at its old path. Refresh. Check that the previous
    list remains. Point to **Folder unavailable.** to check the path. With Narrator on, confirm
-   that the gallery announces the warning once. Tab to **Retry** and **Choose folder…**.
-   Remove the test file, restore the folder, and select **Retry**. Check that the warning clears.
+   that the gallery announces the warning once. Tab to **Retry folder scan** and **Choose folder…**.
+   Remove the test file, restore the folder, and select **Retry folder scan**. Check that the warning clears.
 4. In a separate test folder, start with a fresh database. Check that startup creates the
    library and that repeated scans keep one row per photo. Change folders and confirm that
    the app shows photos from the new folder and leaves the original photos in place.
@@ -74,27 +132,50 @@ Use a Windows test profile for desktop, sign-in, installation, and update checks
    side-by-side layouts down to the minimum size. Check that the whole photo fits and **Back**
    stays visible. Hide and restore the gallery from the tray. Select **Back** and check that
    the list has focus and the layout fits the current window.
-3. Expand a large photo. Tab through **Back**, **Zoom out**, **Zoom in** and **Fit**.
-   Check the focus indicator and Narrator names. Activate each zoom control with Enter.
+3. Expand a large photo. Check that **1× Fit** appears and **Zoom out** and **Fit**
+   are disabled. Tab through **Back**, the enabled zoom controls, **Set as wallpaper**,
+   **Previous** and **Next**. Check the focus indicator and Narrator names.
+   Use Enter to zoom to **8× Fit**. Check that Narrator announces the zoom level,
+   **Zoom in** is disabled and **Zoom out** has focus. Activate **Fit** and check
+   that **Zoom in** has focus. Repeat by zooming out to **1× Fit**.
+   Double-click the photo at **Fit** to return to the gallery. Expand it again.
    Check that Tab and Shift+Tab can leave the viewer controls.
+   At **Fit**, press Left and Right rapidly across a page boundary with a search and
+   source filter active. Check the order, Narrator position and disabled buttons at each
+   end. With one match, both buttons must be disabled. At minimum size, check that Back
+   and Escape reveal and focus the selected row. Zoom in and choose **Next**. Check that
+   the new photo fits.
 4. Hold Ctrl and turn the wheel rapidly over the photo. Check that zoom stops at fit and
    8 times fit. Drag and use the arrow keys to reach each edge. Resize the window.
    Check that only oversized dimensions pan and that the photo stays visible.
    Select **Fit** and check that the photo is centered and cannot move. Zoom again,
    press Escape, scroll the list with the wheel and expand another photo. Check that it fits.
 5. Zoom in and pan. Add another photo to the folder and press **Alt+R**. Check that the
-   expanded photo keeps its zoom and position. Repeat offline and check that the warning
-   and **Retry** appear below the viewer. Reconnect and select **Retry** to clear the warning.
-6. Expand a disposable photo and delete it in File Explorer. Check that the gallery returns
+   expanded photo keeps its zoom and position. Go offline and select **Check Bing now**.
+   Check for **Retry Bing** below the viewer. Reconnect and select it to clear the warning.
+6. In a disposable profile, use **Set as wallpaper** while zoomed. Browse to another
+   photo and press **Alt+S** at minimum width. Check for one confirmation per action
+   and the correct desktop photo and position. Replace the photo with a damaged file,
+   refresh and check that the button is disabled and **Alt+S** has no effect.
+7. Expand a disposable photo and delete it in File Explorer. Check that the gallery returns
    with the missing file message. Repeat the viewer checks in light, dark and contrast themes
    and at 100%, 125%, 150% and 200% scaling.
 
 ### Image loading
 
-Use large photos with different colors and include a damaged JPEG. Scroll quickly, then hold
-the arrow keys to change the selection. Check that the rows and preview show the correct photos
-when loading finishes. The damaged JPEG must show **Preview unavailable.** Select another photo,
-hide the gallery while it loads, then reopen it. Check the selection and preview again.
+Use large portrait and landscape photos with different colors and include a damaged JPEG.
+Check the pixel dimensions and file size against file properties. Check the decimal separator
+against the Windows region settings. Make sure long credits and details scroll together.
+Scroll quickly, then hold the arrow keys to change the selection.
+Check that the rows and preview show the correct photos
+when loading finishes. Check that the details match the current preview. Select the damaged
+JPEG. The dimensions and size should disappear. Narrator should announce the read error once.
+Check that **Set as wallpaper** is disabled and Alt+S leaves the desktop unchanged.
+Use **Show in folder** to replace the damaged file with a valid JPEG at the same path.
+Tab to **Retry preview** and press Enter. Check the replacement's dimensions and file size.
+Check that the error clears and **Set as wallpaper** becomes available when the preview loads.
+Select another photo, hide the gallery while it
+loads, then reopen it. Check the selection and preview again.
 
 Repeat with Windows **Animation effects** on and off. With effects on, only the current
 preview should fade in briefly after it loads. With effects off, it should appear immediately.
@@ -106,18 +187,44 @@ the confirmation and restore it from the tray. The old message should stay hidde
 
 ## Windows network and power settings
 
-1. On a test PC, mark the connection as metered. Select a new folder with a local photo.
-   Check that the photo appears and the **Refresh wallpapers** tooltip reports a pause.
+1. On a test PC, mark the connection as metered. Select an empty folder. Check that the
+   gallery explains the pause and when downloads resume. Check the path and **Choose folder**.
+   Select a new folder with local photos. Check that the pause is visible without hovering
+   and that there is no warning icon or **Retry**. Select a photo and wait for another scan.
+   Check that the selection stays in place and no repeated notification appears.
    Check that `bing-wallpaper.json` does not change and that no Bing files appear.
-2. Turn off metering. Check that the next five-minute scan downloads the available images.
+   Add a photo and select **Refresh folder**. Check that no prompt appears. Select
+   **Check Bing now**. Check that Narrator reads the data
+   warning and Enter selects **Refresh folder only**. Check that the photo appears and
+   the Bing state file stays unchanged. Select **Check Bing now** and dismiss with Esc. Repeat
+   from the tray with the gallery hidden. Check that the prompt is visible, the gallery
+   stays hidden and Bing is skipped. Try **Retry Bing** after a failed check. Verify the
+   same prompt and choose **Check Bing** on a test connection that permits downloads.
+   Check keyboard focus, light, dark and high contrast themes, and high display scaling
+   with the gallery at minimum size.
+2. Turn off metering. Check that the next five-minute scan downloads the available images,
+   clears the pause notice and keeps the selected photo.
 3. Turn on Energy Saver and select another test folder. Check that Bing pauses. Add a local
-   photo and wait six minutes. Check that it appears only after **Refresh wallpapers** and
-   that this manual action also checks Bing.
+   photo and wait six minutes. Check that it appears after **Refresh folder**.
+   Check that only **Check Bing now** starts a Bing check.
 4. Turn off Energy Saver. Add a photo and check that the next scheduled scan finds it.
 5. Start an automatic download with a fresh folder on an unrestricted connection. Turn on
    metering after the first photo arrives. Allow the current request to finish. Check that
    completed photos remain visible and no further requests start. Turn off metering and check
    that the next scan downloads the remaining photos. Restore the original Windows settings.
+
+## Local-only gallery
+
+1. Clear **Automatically download Bing wallpapers** in Settings. Cancel and reopen to
+   confirm the choice was discarded. Clear it again, save and restart. Check that existing
+   files and credits remain and that the app update preference has not changed.
+2. Change folders, add a local photo and refresh from the gallery, F5, Alt+R and tray. Wait for
+   a scheduled scan. Check that the photo appears without Bing requests or metered prompts.
+3. Use the keyboard to select **Check Bing now**. On a metered connection, dismiss the
+   prompt, then repeat and allow the check on a test connection. Confirm the choice stays
+   off after the check. Turn it back on and save. Verify that scheduled checks resume.
+4. Check the names and help text with Narrator, keyboard focus, and button visibility at
+   minimum size and high scaling in light, dark and high contrast themes.
 
 ## Bing downloads
 
@@ -127,11 +234,18 @@ the confirmation and restore it from the tray. The old message should stay hidde
    to see the rest. Refresh and check for duplicate dates.
 2. Exit and restart within 12 hours. Check that the time in `bing-wallpaper.json` stays the same
    and that a downloaded photo still opens.
-3. Take the test machine offline and select **Refresh wallpapers**. Check that saved
+3. Take the test machine offline and select **Check Bing now**. Check that saved
    photos remain selectable and today's file under `Logs` records a Bing warning. Confirm that
-   Narrator announces the warning once. Wait 10 seconds. The warning and **Retry** must stay
+   Narrator announces the warning once. Wait 10 seconds. The warning and **Retry Bing** must stay
    visible below the gallery. **Choose folder…** must be hidden.
-   Reconnect. Check that **Retry** clears the error. The automated tests cover the 15-minute retry.
+   Confirm that only **Refresh folder** advertises F5 and Alt+R. Disable automatic downloads
+   and repeat the failed check. Verify that **Retry folder scan** works offline without a
+   Bing request. Turn automatic downloads back on.
+   Compare the gallery and tray tooltips. Restart offline and check that the last successful
+   Bing check time is unchanged. Press F5 and Alt+R. Confirm that only the scan time changes
+   and keyboard focus stays in the gallery. Repeat from the tray with the window hidden.
+   Select **Check Bing now** again to show the error.
+   Reconnect. Check that **Retry Bing** clears the error. The automated tests cover the 15-minute retry.
 4. After a successful check, close the app for three days. Start it online and confirm that the
    gallery shows the available Bing wallpapers published during the gap. The automated tests
    simulate this startup and a retry after one missed wallpaper fails to download.
@@ -160,21 +274,35 @@ the confirmation and restore it from the tray. The old message should stay hidde
    In Dayward Gallery Dev, scroll to **Startup and updates**. Check that the version and the
    installed app requirement are visible. Both checkboxes and **Check for and install updates** must
    be disabled.
+   Verify that **Save** starts disabled. Change each available preference separately and undo
+   the edit. Save should take the accent color and then become disabled again. Check that
+   **Open Windows Background settings** keeps the standard button style.
 2. Clear the path, then try `""`. Check for an immediate message below the field. **Save**,
-   **Copy path**, and **Open Windows Background settings** should be disabled. Try a relative
+   **Open folder**, **Copy folder path**, and **Open Windows Background settings** should be disabled. Try a relative
    path and a full path occupied by a file. Select **Save**. Check that the field has focus,
    the error is visible, and the draft stays open.
 3. At minimum height, paste a quoted folder path with spaces from File Explorer. **Browse…**
-   should start in that folder. Dismiss the picker. Use **Copy path** and paste into a text
+   should start in that folder. Dismiss the picker. Press Alt+F to open that folder in File Explorer.
+   Return to Settings at minimum width. Under **Windows slideshow**, check that a long path
+   wraps without quotes. Tab from **Copy folder path** to **Open Windows Background settings**.
+   Press Alt+C for **Copy folder path** and paste into a text
    editor. Check for the full path without quotes and a message above **Save** and **Cancel**.
    Cancel and reopen Settings. Check that the original folder is still active.
-4. Paste the quoted path again. Choose **Open Windows Background settings**. Check that
-   the gallery switches folders and the app saves the path without quotes. Check for
-   **Settings saved.** In Windows Settings, select **Slideshow** and choose the folder. Check that Windows cycles the photos.
-5. Select **Reset to defaults** and then **Cancel**. Reopen Settings and check that the previous
-   folder and choices remain. Select **Reset to defaults** again and select **Save**. Restart
-   the app and check the [default folder for the active environment](development.md#build-and-run).
-   In the app data folder, check that `appsettings.json` omits `BasePath` after reset.
+4. Enter a quoted path to a new folder. In an installed copy, also change sign-in and automatic
+   updates. Copy unrelated text, then select **Open Windows Background settings**.
+   Paste into a text editor. Check that the unrelated text remains and the draft stays open.
+   Select **Cancel** and reopen Settings. Verify that the folder was not created and the
+   settings file, startup entry, gallery and update preferences did not change.
+   Repeat with **Save**. Check that the folder now exists, the path was saved without quotes,
+   the gallery refreshed and the installed app applied both choices. Add photos to the folder.
+   In Windows Settings, select **Slideshow**, choose the folder and check that Windows cycles the photos.
+5. Use a custom folder and turn off automatic Bing downloads. Exit the app, set
+   `InitialLoadingImageCount` to 25 in `appsettings.json` and restart. In Settings, select
+   **Reset to defaults**. Check that Reset is disabled and the message mentions Bing downloads.
+   Select **Cancel**. Check that the file, active folder and download choice remain unchanged.
+   Reopen Settings, reset and save. Restart and check the [default folder](development.md#build-and-run),
+   sign-in choice, automatic Bing downloads and automatic updates. Both Reset and Save should be disabled.
+   Check that `appsettings.json` omits `BasePath` and keeps `InitialLoadingImageCount` at 25.
    An installed copy should keep `RunOnStartup`. Check that the old folder still contains the test photos.
 6. Restore the original Windows wallpaper or slideshow settings after this check.
 
@@ -195,18 +323,30 @@ the confirmation and restore it from the tray. The old message should stay hidde
    the X is centered in the icon column and that the full row highlights when you point to it.
    Confirm that only installed builds show **More > Check for and install updates**.
    Check that the tray menu has no **Uninstall** action in any build.
-2. With the gallery hidden, refresh from the tray. Check the last-check time in the tooltip.
-   For a refresh longer than one second, check that a blue ellipsis appears and then clears.
-   Toggle Energy Saver and metering separately and together. Check that the gold dot and
-   tooltip follow both settings without a refresh. During an app update, check that the green
-   arrow replaces the ellipsis and the gold dot stays visible if either setting is on.
+   Choose **Exit** with unchanged Settings. Check that the app closes without a prompt
+   and the icon disappears from the tray.
+   Restart, edit the folder, minimize Settings and choose **Exit**. Press **Enter** to select
+   **Return to Settings**. Check that the same window opens with the edit intact. Repeat with
+   **Esc** and the dialog close button. Check keyboard focus and Narrator button names in each
+   theme at high scaling. Choose **Discard and exit** and verify the saved folder on restart.
+2. With the gallery hidden, refresh a large folder from the tray. Hover over the icon
+   during the scan and after it finishes. Check for the scan status and then the scan time.
+   With automatic Bing downloads enabled, use a metered connection for a scheduled check.
+   Check that the tooltip reports the pause. Turn off metering and confirm the message
+   stays until the next status change. During an app update, check for the update status.
+   The icon must stay the same throughout. Long messages must end in an ellipsis.
    Press **Win+N** and check for one notification with the app name and icon. Select it and
    confirm the same gallery and selection return. Repeat while minimized and behind another
    window. Refresh in the active gallery with photos present and check that Windows shows
-   no duplicate. Both destinations should show **Gallery refreshed at** with the check time
-   for an unchanged scan or **Downloaded new Bing wallpapers.** for a new download.
+   no duplicate. Check for **Folder refreshed at** with the scan time. Select **Check Bing now**
+   and check for **Bing checked. No new wallpapers.** or **Downloaded new Bing wallpapers.**
+   Verify that only one progress message appears at a time.
    Check that a new Bing download causes a background notification and an unchanged scan
-   stays quiet. When Windows notifications for the app are disabled, check that no balloon
+   stays quiet. With the gallery hidden, let a scheduled Bing check fail. Refresh the
+   folder from the tray, pause an automatic check, then let Bing fail again. Expect one
+   Bing warning plus the manual result. Check that a folder error gets its own warning.
+   After Bing succeeds, verify that the next Bing failure warns again.
+   When Windows notifications for the app are disabled, check that no balloon
    appears. Restore the original Windows setting. Use **Exit** and confirm the icon and
    process are gone. For an installed copy, select a missed notification to reopen the app.
    Run Debug and Release with the development profile at the same time. Hide both galleries
@@ -219,7 +359,7 @@ the confirmation and restore it from the tray. The old message should stay hidde
 4. Start the app once in light mode and once in dark mode. Check that the gallery matches
    the Windows app mode. Select a Bing photo with source details. Open Settings and About.
    Change the Windows app mode and check that all three windows update without a restart.
-   At 320 × 300 with Bing offline, check the empty gallery hint, Retry and Choose folder.
+   At 320 × 300 with Bing offline, check the empty gallery hint, **Retry Bing** and Choose folder.
    Add a photo and retry. Check the row, toolbar, photo actions and warning text against
    their backgrounds in light, dark and contrast themes.
    Check the Settings descriptions, About version, both license tabs and dialog buttons.
@@ -280,7 +420,8 @@ the confirmation and restore it from the tray. The old message should stay hidde
 4. Start the older test version with a new stable test release available. Confirm that the download
    and restart need no input. Repeat with the gallery hidden, minimized, and at sign-in.
    Confirm the gallery stays hidden and a second launch opens the same process. Repeat with
-   unsaved Settings edits. After the ready notification, exit from the tray, disconnect
+   unsaved Settings edits. After the ready notification, choose **Exit** and press **Esc**.
+   Check that the restart still waits for Settings. Choose **Exit** and **Discard and exit**, disconnect
    the network, and start again. Confirm the staged version opens.
 5. In Settings, confirm **Automatically update Dayward Gallery** is selected on a fresh
    install and on upgrade from a version without this setting. Clear it during a download and
@@ -289,7 +430,7 @@ the confirmation and restore it from the tray. The old message should stay hidde
    pending restart. Save and confirm the app restarts automatically with the new version,
    saved changes, and automatic updates still off. Repeat with Cancel and with the folder picker
    open. While a manual update waits for Settings, start an uninstall from **Installed apps**.
-   Cancel the uninstall in Dayward Gallery.
+   Cancel the uninstall in Dayward Gallery. Check that no exit prompt appears and edits remain.
    Close Settings and confirm the update installs without another download.
    Enable automatic updates again while the existing photo folder is disconnected.
 6. In the test profile, alter a staged file before launch. Confirm the installed version opens.

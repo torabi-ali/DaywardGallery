@@ -141,6 +141,7 @@ public class SettingServiceTests
 
         Assert.AreEqual(registered, settings.RunOnStartup);
         Assert.IsTrue(settings.AutomaticUpdates);
+        Assert.IsTrue(settings.AutomaticBingDownloads);
         Assert.AreEqual(4, settings.InitialLoadingImageCount);
     }
 
@@ -169,6 +170,7 @@ public class SettingServiceTests
         Assert.IsFalse(defaults.RunOnStartup);
         Assert.AreEqual(10, defaults.InitialLoadingImageCount);
         Assert.IsFalse(defaults.AutomaticUpdates);
+        Assert.IsTrue(defaults.AutomaticBingDownloads);
         Assert.AreEqual(Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\Pictures\DaywardGallery.Dev"),
             defaults.BasePath);
 

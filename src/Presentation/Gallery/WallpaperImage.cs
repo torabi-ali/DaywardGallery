@@ -21,6 +21,15 @@ internal sealed class WallpaperImage : Image
     public static readonly DependencyProperty LoadFailedProperty = DependencyProperty.Register(
         nameof(LoadFailed), typeof(bool), typeof(WallpaperImage));
 
+    public static readonly DependencyProperty FileDetailsProperty = DependencyProperty.Register(
+        nameof(FileDetails), typeof(string), typeof(WallpaperImage));
+
+    public string? FileDetails
+    {
+        get => (string?)GetValue(FileDetailsProperty);
+        private set => SetValue(FileDetailsProperty, value);
+    }
+
     public ImageInfo? Photo
     {
         get => (ImageInfo?)GetValue(PhotoProperty);
@@ -35,6 +44,7 @@ internal sealed class WallpaperImage : Image
 
     public int DecodePixelWidth { get; set; }
     public event EventHandler? PhotoFileChanged;
+    public event EventHandler? LoadStateChanged;
 
     public WallpaperImage() => IsVisibleChanged += (_, _) => Reload();
 
@@ -54,7 +64,7 @@ internal sealed class WallpaperImage : Image
         Reload();
     }
 
-    private async void Reload()
+    internal async void Reload()
     {
         var request = ++_request;
         var width = DecodePixelWidth;
@@ -62,8 +72,10 @@ internal sealed class WallpaperImage : Image
         {
             GalleryFade.Stop(this);
         }
+        FileDetails = null;
         Source = null;
         LoadFailed = false;
+        LoadStateChanged?.Invoke(this, EventArgs.Empty);
         if (!IsVisible || Photo is not { } photo)
         {
             return;
@@ -79,11 +91,13 @@ internal sealed class WallpaperImage : Image
                 return;
             }
 
-            var bitmap = await Task.Run(() => Decode(photo.Path, width));
+            var (bitmap, details) = await Task.Run(() => Decode(photo.Path, width));
             if (request == _request)
             {
                 Source = bitmap;
+                FileDetails = details;
                 LoadFailed = bitmap is null;
+                LoadStateChanged?.Invoke(this, EventArgs.Empty);
                 if (width == 0 && bitmap is not null)
                 {
                     GalleryFade.Start(this);
@@ -96,7 +110,7 @@ internal sealed class WallpaperImage : Image
         }
     }
 
-    internal static BitmapImage? Decode(string path, int width)
+    internal static (BitmapImage? Bitmap, string? Details) Decode(string path, int width)
     {
         try
         {
@@ -108,12 +122,23 @@ internal sealed class WallpaperImage : Image
             image.StreamSource = stream;
             image.EndInit();
             image.Freeze();
-            return image;
+            var details = width == 0
+                ? $"{image.PixelWidth} × {image.PixelHeight} px · {FormatSize(stream.Length)}"
+                : null;
+            return (image, details);
         }
         catch (Exception ex) when (ex is IOException or FileFormatException or UnauthorizedAccessException
             or ArgumentException or NotSupportedException or SecurityException or COMException)
         {
-            return null;
+            return default;
         }
     }
+
+    internal static string FormatSize(long bytes) => bytes switch
+    {
+        < 1_000 => $"{bytes} B",
+        < 1_000_000 => $"{bytes / 1_000d:N1} kB",
+        < 1_000_000_000 => $"{bytes / 1_000_000d:N1} MB",
+        _ => $"{bytes / 1_000_000_000d:N1} GB"
+    };
 }

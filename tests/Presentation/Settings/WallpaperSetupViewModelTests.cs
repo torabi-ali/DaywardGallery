@@ -16,6 +16,44 @@ public class WallpaperSetupViewModelTests
     private static ApplicationSettings LoadSettings(TestWorkspace workspace) => CreateService(workspace).Load();
 
     [TestMethod]
+    public void SaveAndResetTrackEachEditAndReversalAtDefaults()
+    {
+        using var workspace = new TestWorkspace();
+        var saved = new ApplicationSettings { BasePath = workspace.DirectoryPath };
+        var draft = CreateSetup(new SettingService(workspace.GetPath("appsettings.json"), saved), saved);
+        Assert.IsFalse(draft.ResetCommand.CanExecute(null));
+        Assert.IsFalse(draft.SaveCommand.CanExecute(null));
+
+        draft.WallpaperFolder = workspace.GetPath("New");
+        Assert.IsTrue(draft.SaveCommand.CanExecute(null));
+        Assert.IsTrue(draft.ResetCommand.CanExecute(null));
+        draft.WallpaperFolder = $"\"{saved.BasePath}\"";
+        Assert.IsFalse(draft.ResetCommand.CanExecute(null));
+        Assert.IsFalse(draft.SaveCommand.CanExecute(null));
+        draft.AutomaticBingDownloads = !saved.AutomaticBingDownloads;
+        Assert.IsTrue(draft.ResetCommand.CanExecute(null));
+        Assert.IsTrue(draft.SaveCommand.CanExecute(null));
+        draft.AutomaticBingDownloads = saved.AutomaticBingDownloads;
+        Assert.IsFalse(draft.SaveCommand.CanExecute(null));
+        draft.RunOnStartup = !saved.RunOnStartup;
+        Assert.IsTrue(draft.ResetCommand.CanExecute(null));
+        Assert.IsTrue(draft.SaveCommand.CanExecute(null));
+        draft.RunOnStartup = saved.RunOnStartup;
+        Assert.IsFalse(draft.SaveCommand.CanExecute(null));
+        draft.AutomaticUpdates = !saved.AutomaticUpdates;
+        Assert.IsTrue(draft.ResetCommand.CanExecute(null));
+        Assert.IsTrue(draft.SaveCommand.CanExecute(null));
+        draft.AutomaticUpdates = saved.AutomaticUpdates;
+        Assert.IsFalse(draft.SaveCommand.CanExecute(null));
+
+        draft.AutomaticBingDownloads = false;
+        draft.ResetCommand.Execute(null);
+        Assert.IsFalse(draft.SaveCommand.CanExecute(null));
+        Assert.IsFalse(draft.ResetCommand.CanExecute(null));
+        Assert.IsFalse(draft.HasChanges);
+    }
+
+    [TestMethod]
     public void SavePersistsEditsBeforeApplyingAndClosing()
     {
         using var workspace = new TestWorkspace();
@@ -48,6 +86,24 @@ public class WallpaperSetupViewModelTests
     }
 
     [TestMethod]
+    public void SavingOnlyTheBingChoicePreservesAppUpdates()
+    {
+        using var workspace = new TestWorkspace();
+        var service = CreateService(workspace);
+        var settings = LoadSettings(workspace) with { BasePath = workspace.DirectoryPath };
+        var draft = CreateSetup(service, settings, applyStartup: _ => { },
+            updatesChanged: _ => Assert.Fail("App updates changed."));
+        draft.AutomaticBingDownloads = false;
+        Assert.IsTrue(draft.HasChanges);
+        draft.SaveCommand.Execute(null);
+
+        Assert.IsFalse(settings.AutomaticBingDownloads);
+        Assert.AreEqual(settings, LoadSettings(workspace));
+        Assert.IsTrue(settings.AutomaticUpdates);
+        Assert.IsFalse(draft.HasChanges);
+    }
+
+    [TestMethod]
     public void SavingOnlyTheUpdateChoiceAppliesItAfterPersistence()
     {
         using var workspace = new TestWorkspace();
@@ -75,7 +131,7 @@ public class WallpaperSetupViewModelTests
     [TestMethod]
     [DataRow("{ \"ApplicationSettings\": ", false, DisplayName = "Malformed JSON")]
     [DataRow("{}", true, DisplayName = "Locked settings file")]
-    public void HandoffStopsOnSaveFailureAndLeavesTheDraftOpen(string originalContents, bool lockFile)
+    public void SaveFailureLeavesTheDraftOpen(string originalContents, bool lockFile)
     {
         using var workspace = new TestWorkspace();
         var settingsPath = workspace.GetPath("appsettings.json");
@@ -90,9 +146,10 @@ public class WallpaperSetupViewModelTests
         viewModel.WallpaperFolder = folder;
         viewModel.RunOnStartup = false;
 
-        viewModel.OpenBackgroundSettingsCommand.Execute(null);
+        viewModel.SaveCommand.Execute(null);
 
         StringAssert.Contains(viewModel.Status, "Could not save settings");
+        Assert.IsTrue(viewModel.SaveCommand.CanExecute(null));
         Assert.AreEqual(originalContents, File.ReadAllText(settingsPath));
         Assert.AreEqual(originalSettings, savedSettings);
         Assert.AreEqual(folder, viewModel.WallpaperFolder);
@@ -163,86 +220,142 @@ public class WallpaperSetupViewModelTests
     }
 
     [TestMethod]
-    public void HandoffSavesTheNewFolderBeforeOpeningWindowsSettings()
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public void HandoffKeepsEditsPendingUntilSaveOrCancel(bool launchFails, bool save)
     {
         using var workspace = new TestWorkspace();
         var service = CreateService(workspace);
         var savedSettings = new ApplicationSettings { BasePath = workspace.DirectoryPath };
-        var olderWallpaper = workspace.GetPath("OlderWallpaper.jpg");
-        File.WriteAllText(olderWallpaper, "Existing wallpaper");
+        service.SaveData(savedSettings);
+        var original = savedSettings with { };
+        var settingsPath = workspace.GetPath("appsettings.json");
+        var contents = File.ReadAllText(settingsPath);
         var folder = workspace.GetPath("NewWallpapers");
-        var opened = false;
-        var viewModel = CreateSetup(service, savedSettings, applyStartup: _ => { }, openSettings: uri =>
-        {
-            Assert.AreEqual("ms-settings:personalization-background", uri);
-            Assert.AreEqual(folder, LoadSettings(workspace).BasePath);
-            Assert.AreEqual(folder, savedSettings.BasePath);
-            Assert.IsTrue(Directory.Exists(folder));
-            opened = true;
-        });
+        var startupCalls = 0;
+        var refreshes = 0;
+        var updates = new List<bool>();
+        string? opened = null;
+        var viewModel = CreateSetup(service, savedSettings, applyStartup: _ => startupCalls++,
+            updatesChanged: updates.Add, gallerySettingsChanged: () => refreshes++, openSettings: uri =>
+            {
+                opened = uri;
+                if (launchFails)
+                {
+                    throw new Win32Exception("Settings is unavailable.");
+                }
+            });
         viewModel.WallpaperFolder = folder;
+        viewModel.RunOnStartup = false;
+        viewModel.AutomaticUpdates = false;
+        viewModel.AutomaticBingDownloads = false;
 
         viewModel.OpenBackgroundSettingsCommand.Execute(null);
 
-        Assert.IsTrue(opened);
-        Assert.AreEqual("Settings saved.", viewModel.Status);
-        Assert.IsTrue(File.Exists(olderWallpaper));
-        Assert.AreEqual(0, _closeRequests);
-    }
-
-    [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
-    public void HandoffReportsWhetherChangesWereSavedWhenWindowsSettingsFailsToOpen(bool editFolder)
-    {
-        using var workspace = new TestWorkspace();
-        var savedSettings = new ApplicationSettings { BasePath = workspace.DirectoryPath };
-        var viewModel = CreateSetup(CreateService(workspace), savedSettings, applyStartup: _ => { },
-            openSettings: _ => throw new Win32Exception("Settings is unavailable."));
-        if (editFolder)
+        Assert.AreEqual("ms-settings:personalization-background", opened);
+        if (launchFails)
         {
-            viewModel.WallpaperFolder = workspace.GetPath("New folder");
+            StringAssert.Contains(viewModel.Status, "Personalization > Background");
+        }
+        Assert.AreEqual(0, _closeRequests);
+        Assert.IsTrue(viewModel.HasChanges);
+        Assert.AreEqual(folder, viewModel.WallpaperFolder);
+        Assert.IsFalse(viewModel.RunOnStartup);
+        Assert.IsFalse(viewModel.AutomaticUpdates);
+        Assert.IsFalse(viewModel.AutomaticBingDownloads);
+
+        void AssertUnchanged()
+        {
+            Assert.IsFalse(Directory.Exists(folder));
+            Assert.AreEqual(contents, File.ReadAllText(settingsPath));
+            Assert.AreEqual(original, savedSettings);
+            Assert.AreEqual(0, startupCalls);
+            Assert.AreEqual(0, refreshes);
+            Assert.AreEqual(0, updates.Count);
         }
 
-        viewModel.OpenBackgroundSettingsCommand.Execute(null);
+        AssertUnchanged();
+        if (save)
+        {
+            viewModel.SaveCommand.Execute(null);
 
-        StringAssert.Contains(viewModel.Status, "Personalization > Background");
-        Assert.AreEqual(editFolder, viewModel.Status.StartsWith("Settings saved.", StringComparison.Ordinal));
-        Assert.AreEqual(viewModel.WallpaperFolder, savedSettings.BasePath);
-        Assert.AreEqual(0, _closeRequests);
+            Assert.IsTrue(Directory.Exists(folder));
+            Assert.AreEqual(original with
+            {
+                BasePath = folder,
+                RunOnStartup = false,
+                AutomaticUpdates = false,
+                AutomaticBingDownloads = false
+            }, savedSettings);
+            Assert.AreEqual(savedSettings, LoadSettings(workspace));
+            Assert.AreEqual(1, startupCalls);
+            Assert.AreEqual(1, refreshes);
+            CollectionAssert.AreEqual(new[] { false }, updates);
+        }
+        else
+        {
+            viewModel.CancelCommand.Execute(null);
+            AssertUnchanged();
+        }
+        Assert.AreEqual(1, _closeRequests);
     }
 
     [TestMethod]
-    public void HandoffReportsPartialStartupFailureAndAllowsRetry()
+    public void SaveReportsPartialStartupFailureAndAllowsRetry()
     {
         using var workspace = new TestWorkspace();
         var service = CreateService(workspace);
         var savedSettings = new ApplicationSettings { BasePath = workspace.DirectoryPath, RunOnStartup = false };
-        var failStartup = true;
-        var opened = false;
-        var viewModel = CreateSetup(service, savedSettings, openSettings: _ => opened = true, applyStartup: _ =>
+        var attempts = 0;
+        var viewModel = CreateSetup(service, savedSettings, openSettings: _ => { }, applyStartup: _ =>
         {
-            if (failStartup)
+            if (++attempts == 1)
             {
                 throw new UnauthorizedAccessException("The startup key is unavailable.");
             }
         });
         viewModel.RunOnStartup = true;
 
-        viewModel.OpenBackgroundSettingsCommand.Execute(null);
+        viewModel.SaveCommand.Execute(null);
 
         Assert.AreEqual("Settings saved. Windows could not change the sign-in setting. Select Save to try again.",
             viewModel.Status);
         Assert.AreEqual(savedSettings, LoadSettings(workspace));
         Assert.IsTrue(savedSettings.RunOnStartup);
-        Assert.IsFalse(opened);
         Assert.AreEqual(0, _closeRequests);
 
-        failStartup = false;
         viewModel.OpenBackgroundSettingsCommand.Execute(null);
+        Assert.AreEqual(1, attempts);
+        Assert.IsTrue(viewModel.SaveCommand.CanExecute(null));
+        StringAssert.Contains(viewModel.Status, "Select Save to try again.");
 
-        Assert.IsTrue(opened);
-        Assert.AreEqual("Settings saved.", viewModel.Status);
+        viewModel.SaveCommand.Execute(null);
+
+        Assert.AreEqual(2, attempts);
+        Assert.IsFalse(viewModel.SaveCommand.CanExecute(null));
+        Assert.AreEqual(1, _closeRequests);
+    }
+
+    [TestMethod]
+    public void OpenFolderUsesOnlyAnExistingDraftDirectoryWithoutSaving()
+    {
+        using var workspace = new TestWorkspace();
+        var saved = new ApplicationSettings { BasePath = workspace.DirectoryPath };
+        var opened = new List<string>();
+        var draft = CreateSetup(CreateService(workspace), saved, openSettings: opened.Add);
+        var path = workspace.GetPath("New folder");
+        draft.WallpaperFolder = $"\"{path}\"";
+        draft.OpenFolderCommand.Execute(null);
+        Assert.IsNotNull(draft.FolderError);
+        Assert.IsFalse(Directory.Exists(path));
+        Directory.CreateDirectory(path);
+        draft.OpenFolderCommand.Execute(null);
+        Assert.IsNull(draft.FolderError);
+        CollectionAssert.AreEqual(new[] { path }, opened);
+        Assert.AreEqual(workspace.DirectoryPath, saved.BasePath);
+        Assert.IsFalse(File.Exists(workspace.GetPath("appsettings.json")));
     }
 
     [TestMethod]
@@ -252,27 +365,46 @@ public class WallpaperSetupViewModelTests
         var savedSettings = new ApplicationSettings { BasePath = workspace.DirectoryPath };
         string? copiedPath = null;
         var viewModel = CreateSetup(new StubSettingService(), savedSettings, copyPath: path => copiedPath = path);
+        Assert.AreEqual(workspace.DirectoryPath, viewModel.FullFolderPath);
         viewModel.WallpaperFolder = @"%SystemRoot%\Wallpapers";
 
         viewModel.CopyPathCommand.Execute(null);
 
         var expectedPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Wallpapers");
         Assert.AreEqual(expectedPath, copiedPath);
+        Assert.AreEqual(copiedPath, viewModel.FullFolderPath);
         Assert.AreEqual(workspace.DirectoryPath, savedSettings.BasePath);
         StringAssert.Contains(viewModel.Status, "path copied");
     }
 
     [TestMethod]
-    public void CopyReportsAnUnavailableClipboard()
+    public void CopyCanRetryAfterClipboardFailureAndCancelWithoutCreatingTheFolder()
     {
         using var workspace = new TestWorkspace();
         var savedSettings = new ApplicationSettings { BasePath = workspace.DirectoryPath };
-        var viewModel = CreateSetup(new StubSettingService(), savedSettings,
-            copyPath: _ => throw new ExternalException("Clipboard is busy."));
+        var attempts = 0;
+        string? copied = null;
+        var viewModel = CreateSetup(new StubSettingService(), savedSettings, copyPath: path =>
+        {
+            if (++attempts == 1)
+            {
+                throw new ExternalException("Clipboard is busy.");
+            }
+            copied = path;
+        });
+        var folder = workspace.GetPath("New folder");
+        viewModel.WallpaperFolder = $"\"{folder}\"";
 
         viewModel.CopyPathCommand.Execute(null);
 
         StringAssert.Contains(viewModel.Status, "Could not copy the path");
+        viewModel.CopyPathCommand.Execute(null);
+        Assert.AreEqual(folder, copied);
+        Assert.AreEqual(copied, viewModel.FullFolderPath);
+        viewModel.CancelCommand.Execute(null);
+        Assert.AreEqual(1, _closeRequests);
+        Assert.IsFalse(Directory.Exists(folder));
+        Assert.AreEqual(workspace.DirectoryPath, savedSettings.BasePath);
     }
 
     [TestMethod]
@@ -305,12 +437,20 @@ public class WallpaperSetupViewModelTests
         StringAssert.Contains(viewModel.FolderError, "Browse");
         Assert.IsFalse(viewModel.SaveCommand.CanExecute(null));
         Assert.IsFalse(viewModel.CopyPathCommand.CanExecute(null));
+        Assert.IsFalse(viewModel.OpenFolderCommand.CanExecute(null));
         Assert.IsFalse(viewModel.OpenBackgroundSettingsCommand.CanExecute(null));
 
         viewModel.WallpaperFolder = "\"\"";
         Assert.IsFalse(viewModel.SaveCommand.CanExecute(null));
+        viewModel.WallpaperFolder = "C:\\bad\0path";
+        Assert.IsNull(viewModel.FullFolderPath);
+        viewModel.CopyPathCommand.Execute(null);
+        Assert.IsNotNull(viewModel.FolderError);
         viewModel.WallpaperFolder = "new-relative-path";
         Assert.IsNull(viewModel.FolderError);
+        Assert.IsNull(viewModel.FullFolderPath);
+        viewModel.CopyPathCommand.Execute(null);
+        StringAssert.Contains(viewModel.FolderError, "Enter a full folder path");
         viewModel.SaveCommand.Execute(null);
 
         StringAssert.Contains(viewModel.FolderError, "Enter a full folder path");
@@ -319,7 +459,7 @@ public class WallpaperSetupViewModelTests
     }
 
     [TestMethod]
-    public void ResetIsADraftUntilSavedAndIncludesThePageSize()
+    public void ResetOnlyChangesVisiblePreferencesAndPreservesCustomSettingsOnReload()
     {
         using var workspace = new TestWorkspace();
         var path = workspace.GetPath("appsettings.json");
@@ -334,10 +474,12 @@ public class WallpaperSetupViewModelTests
             BasePath = workspace.DirectoryPath,
             InitialLoadingImageCount = 25,
             RunOnStartup = false,
-            AutomaticUpdates = false
+            AutomaticUpdates = false,
+            AutomaticBingDownloads = false
         };
         var saved = original with { };
         var service = new SettingService(path, defaults);
+        File.WriteAllText(path, """{"ApplicationSettings":{"FutureOption":true},"Other":42}""");
         service.SaveData(saved);
         var before = File.ReadAllText(path);
         var draft = CreateSetup(service, saved);
@@ -346,8 +488,12 @@ public class WallpaperSetupViewModelTests
 
         Assert.IsTrue(draft.HasChanges);
         Assert.AreEqual(defaults.BasePath, draft.WallpaperFolder);
+        StringAssert.Contains(draft.Status, "automatic Bing downloads");
+        Assert.IsTrue(draft.SaveCommand.CanExecute(null));
+        Assert.IsFalse(draft.ResetCommand.CanExecute(null));
         Assert.IsTrue(draft.RunOnStartup);
         Assert.IsTrue(draft.AutomaticUpdates);
+        Assert.IsTrue(draft.AutomaticBingDownloads);
         draft.CancelCommand.Execute(null);
         Assert.AreEqual(original, saved);
         Assert.AreEqual(before, File.ReadAllText(path));
@@ -357,10 +503,16 @@ public class WallpaperSetupViewModelTests
         retry.ResetCommand.Execute(null);
         retry.SaveCommand.Execute(null);
 
-        Assert.AreEqual(defaults, saved);
+        var expected = defaults with { InitialLoadingImageCount = 25 };
+        Assert.AreEqual(expected, saved);
+        Assert.AreEqual(expected, new SettingService(path, defaults).Load());
         Assert.IsFalse(retry.HasChanges);
+        Assert.IsFalse(retry.ResetCommand.CanExecute(null));
         using var file = JsonDocument.Parse(File.ReadAllText(path));
-        Assert.AreEqual(0, file.RootElement.GetProperty(nameof(ApplicationSettings)).GetPropertyCount());
+        var section = file.RootElement.GetProperty(nameof(ApplicationSettings));
+        Assert.IsFalse(section.TryGetProperty(nameof(ApplicationSettings.BasePath), out _));
+        Assert.IsTrue(section.GetProperty("FutureOption").GetBoolean());
+        Assert.AreEqual(42, file.RootElement.GetProperty("Other").GetInt32());
     }
 
     [TestMethod]
@@ -382,19 +534,21 @@ public class WallpaperSetupViewModelTests
 
     private WallpaperSetupViewModel CreateSetup(ISettingService service, ApplicationSettings savedSettings,
         Action<ApplicationSettings>? applyStartup = null, Action<string>? copyPath = null,
-        Action<string>? openSettings = null, Action<bool>? updatesChanged = null)
+        Action<string>? openSettings = null, Action<bool>? updatesChanged = null,
+        Action? gallerySettingsChanged = null)
     {
         var viewModel = new WallpaperSetupViewModel(service, savedSettings, NullLogger<WallpaperSetupViewModel>.Instance,
             applyStartup ?? (_ => Assert.Fail("Startup settings were applied.")),
             copyPath ?? (_ => Assert.Fail("The folder path was copied.")),
-            openSettings ?? (_ => Assert.Fail("Windows Background settings opened.")), updatesChanged: updatesChanged);
+            openSettings ?? (_ => Assert.Fail("Windows Background settings opened.")),
+            gallerySettingsChanged, updatesChanged);
         viewModel.CloseRequested += () => _closeRequests++;
         return viewModel;
     }
 
     private sealed class StubSettingService : ISettingService
     {
-        public ApplicationSettings GetDefaults() => throw new AssertFailedException();
+        public ApplicationSettings GetDefaults() => new() { BasePath = "Default" };
 
         public void SaveData(ApplicationSettings settings) => Assert.Fail("Settings were saved.");
     }

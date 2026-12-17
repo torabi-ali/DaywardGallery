@@ -10,7 +10,10 @@ namespace DaywardGallery.Presentation.Gallery;
 
 public class MainViewModel : BaseViewModel
 {
+    private enum RefreshMode { Automatic, FolderOnly, CheckBing }
+
     private const int MaxFirstPageSize = 100;
+    private const string DownloadedMessage = "Downloaded new Bing wallpapers.";
 
     private readonly ApplicationSettings _settings;
     private readonly WallpaperLibrary _library;
@@ -23,26 +26,106 @@ public class MainViewModel : BaseViewModel
     private Task _refreshTask;
     private bool _announceRefreshResult;
     private string? _lastRefreshError;
+    private bool _bingFailureReported;
+    private DateTimeOffset? _lastScan;
+    private DateTimeOffset? _lastBingSuccess;
     private bool _refreshSucceeded;
     private string? _loadedFolder;
-    private IReadOnlyList<ImageInfo> _allImages = [];
+    private List<ImageInfo> _allImages = [];
+    private List<ImageInfo> _results = [];
+    private string _searchText = "";
+    private PhotoSource _selectedSource;
+    private string? _selectionBeforeSearch;
     private int _visibleRows;
     private ImageInfo? _selectedImage;
+    private int _selectedIndex = -1;
+    private int _selectionVersion;
+    private Task _filePoll = Task.CompletedTask;
     private bool _selectedFileExists;
+    private bool _previewReady;
     private bool _restoringSelection;
 
     public ReadOnlyObservableCollection<ImageInfo> Images { get; }
     public int TotalImageCount => _allImages.Count;
+    public int ResultCount => _results.Count;
+    public string? PhotoPosition { get; private set; }
+    public RelayCommand PreviousPhotoCommand { get; }
+    public RelayCommand NextPhotoCommand { get; }
+    public enum PhotoSource { All, Bing, Local }
+    public IReadOnlyList<PhotoSource> PhotoSources { get; } = Enum.GetValues<PhotoSource>();
+
+    public PhotoSource SelectedSource
+    {
+        get => _selectedSource;
+        set
+        {
+            if (_selectedSource == value)
+            {
+                return;
+            }
+
+            _selectedSource = value;
+            RaisePropertyChanged(nameof(SelectedSource));
+            ApplyFilters(SelectedImage?.Path, keepPage: false);
+        }
+    }
+
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            if (_searchText == value)
+            {
+                return;
+            }
+
+            if (_searchText.Length == 0)
+            {
+                _selectionBeforeSearch = SelectedImage?.Path;
+            }
+            _searchText = value;
+            RaisePropertyChanged(nameof(SearchText));
+            var selection = SelectedImage?.Path;
+            if (value.Length == 0)
+            {
+                if (_allImages.Exists(image => image.Path == _selectionBeforeSearch && MatchesSource(image)))
+                {
+                    selection = _selectionBeforeSearch;
+                }
+                _selectionBeforeSearch = null;
+            }
+            ApplyFilters(selection, keepPage: false);
+        }
+    }
+    public sealed record WallpaperPosition(string Label, NativeMethods.WallpaperStyle? Style);
+
+    public IReadOnlyList<WallpaperPosition> WallpaperPositions { get; } =
+    [
+        new("Keep current", null),
+        .. Enum.GetValues<NativeMethods.WallpaperStyle>().Select(style =>
+            new WallpaperPosition(style == NativeMethods.WallpaperStyle.Fill ? "Fill (may crop)" : style.ToString(), style))
+    ];
+
+    public WallpaperPosition SelectedPosition { get; set; }
     public RelayCommand SetWallpaperCommand { get; }
     public RelayCommand ShowInFolderCommand { get; }
+    public bool AutomaticBingDownloads => _settings.AutomaticBingDownloads;
+    public RelayCommand CheckBingCommand { get; }
     public RelayCommand RetryRefreshCommand { get; }
     public RelayCommand ChooseFolderCommand { get; }
     public RelayCommand OpenBingLinkCommand { get; }
     public RelayCommand CopyBingCopyrightCommand { get; }
 
+    public string RefreshHistory =>
+        (_lastScan is { } scan ? $"Folder scanned {scan.LocalDateTime:g}" : "Folder not scanned yet") +
+        Environment.NewLine +
+        (_lastBingSuccess is { } check ? $"Last successful Bing check {check.LocalDateTime:g}"
+            : "No successful Bing check recorded");
+
     public string RefreshStatus { get; private set; } = "Scanning the wallpaper folder…";
     public string? GalleryRefreshStatus => UnavailableFolder is not null && TotalImageCount > 0 ? "Folder unavailable."
-        : CanRetryRefresh || !_refreshSucceeded ? RefreshStatus
+        : CanRetryRefresh || IsBingPaused || !_refreshSucceeded ? RefreshStatus
         : TotalImageCount == 0 ? "No photos in this folder" : null;
     public string? FolderHint
     {
@@ -51,7 +134,7 @@ public class MainViewModel : BaseViewModel
             if (UnavailableFolder is not null)
             {
                 return TotalImageCount == 0
-                    ? $"Reconnect the folder and retry, or choose another folder.\n{UnavailableFolder}"
+                    ? $"Reconnect the folder and select {RetryLabel}, or choose another folder.\n{UnavailableFolder}"
                     : UnavailableFolder;
             }
 
@@ -60,18 +143,26 @@ public class MainViewModel : BaseViewModel
                 return null;
             }
 
-            var instruction = CanRetryRefresh
-                ? "Select Retry to check Bing again, or add JPEG, PNG, or BMP files and refresh."
-                : "Add JPEG, PNG, or BMP files here and refresh.";
-            return $"{instruction}\n{_loadedFolder}";
+            var instruction = !CanRetryRefresh ? "Add photos and refresh."
+                : RetryMode == RefreshMode.CheckBing ? $"Select {RetryLabel}, or add photos and refresh."
+                : $"Add photos and select {RetryLabel}. Select Check Bing now for a one-time download.";
+            return "The gallery shows only JPEG, PNG, or BMP files directly in this folder. " +
+                $"Changing folders leaves existing photos in place. {instruction}\n{_loadedFolder}";
         }
     }
 
     public string? UnavailableFolder { get; private set; }
     public bool CanRetryRefresh { get; private set; }
+    private RefreshMode RetryMode => _lastRefreshError == "Bing" && AutomaticBingDownloads
+        ? RefreshMode.CheckBing : RefreshMode.FolderOnly;
+    public string RetryLabel => RetryMode == RefreshMode.CheckBing ? "Retry Bing" : "Retry folder scan";
+    public bool IsBingPaused { get; private set; }
     public bool CanChooseFolder => UnavailableFolder is not null || _refreshSucceeded && _allImages.Count == 0;
     public string? PhotoStatus { get; private set; }
     public ImageInfo? PreviewPhoto => _selectedFileExists ? SelectedImage : null;
+
+    internal Task FileAction { get; private set; } = Task.CompletedTask;
+    internal Func<string, bool> FileExists { get; set; } = File.Exists;
 
     public Task Initialization { get; }
     public bool IsRefreshing { get; private set; }
@@ -90,15 +181,23 @@ public class MainViewModel : BaseViewModel
                 return;
             }
 
+            if (_selectedImage?.Path != value?.Path || _selectedImage?.ModifiedUtc != value?.ModifiedUtc)
+            {
+                _previewReady = false;
+            }
             _selectedImage = value;
-            UpdateSelection(File.Exists(value?.Path), selectionChanged: true);
+            _selectionVersion++;
+            // Start the background preview immediately. A failed decode and the timer verify availability.
+            UpdateSelection(value is not null, selectionChanged: true);
         }
     }
 
     internal event Action? ChooseFolderRequested;
+    internal Func<bool> AllowManualBingCheck { get; set; } = () => false;
 
     internal MainViewModel(ApplicationSettings settings, WallpaperLibrary library, ILogger<MainViewModel> logger,
-        Action<Action> dispatch, Action<string> setWallpaper, Func<string, Task>? showInFolder = null,
+        Action<Action> dispatch, Action<string, NativeMethods.WallpaperStyle?> setWallpaper,
+        Func<string, Task>? showInFolder = null,
         IBingDownloaderService? bingDownloader = null, Action<string>? copyText = null)
     {
         _settings = settings;
@@ -108,17 +207,31 @@ public class MainViewModel : BaseViewModel
         _bingDownloader = bingDownloader;
 
         Images = new ReadOnlyObservableCollection<ImageInfo>(_images);
-        SetWallpaperCommand = new(async () => await RunFileActionAsync(path =>
+        PreviousPhotoCommand = new(() => MovePhoto(-1), () => _selectedIndex > 0);
+        NextPhotoCommand = new(() => MovePhoto(1), () => _selectedIndex >= 0 && _selectedIndex + 1 < ResultCount);
+        SelectedPosition = WallpaperPositions[0];
+        SetWallpaperCommand = new(async () =>
         {
-            setWallpaper(path);
-            _logger.LogInformation("Set the desktop wallpaper.");
-            return Task.CompletedTask;
-        }, "Could not set the wallpaper. Try another photo.", "Wallpaper set."), () => _selectedFileExists);
+            if (_previewReady)
+            {
+                var style = SelectedPosition.Style;
+                FileAction = RunFileActionAsync(path =>
+                {
+                    setWallpaper(path, style);
+                    _logger.LogInformation("Set the desktop wallpaper.");
+                    return Task.CompletedTask;
+                }, "Could not set the wallpaper. Try another photo.", "Wallpaper set.");
+                await FileAction;
+            }
+        }, () => _previewReady);
         showInFolder ??= path => Task.Run(() => NativeMethods.ShowInFolder(path));
-        ShowInFolderCommand = new(async () => await RunFileActionAsync(showInFolder,
-            "Could not show the photo in File Explorer. Try again."), () => _selectedFileExists);
-        RetryRefreshCommand = new(async () => await RefreshAsync(announceResult: true),
-            () => CanRetryRefresh);
+        ShowInFolderCommand = new(async () =>
+        {
+            FileAction = RunFileActionAsync(showInFolder, "Could not show the photo in File Explorer. Try again.");
+            await FileAction;
+        }, () => _selectedFileExists);
+        CheckBingCommand = new(async () => await CheckBingAsync(), () => !IsRefreshing);
+        RetryRefreshCommand = new(async () => await RefreshAsync(RetryMode), () => CanRetryRefresh);
         ChooseFolderCommand = new(() => ChooseFolderRequested?.Invoke(), () => CanChooseFolder);
         OpenBingLinkCommand = new(parameter =>
         {
@@ -150,22 +263,31 @@ public class MainViewModel : BaseViewModel
     internal Task ScheduledRefreshAsync(bool energySaverEnabled) =>
         energySaverEnabled ? Task.CompletedTask : RefreshAsync();
 
-    internal Task RefreshAsync(bool announceResult = false)
+    internal Task CheckBingAsync() => RefreshAsync(RefreshMode.CheckBing);
+
+    internal Task RefreshAsync(bool manual = false) =>
+        RefreshAsync(manual ? RefreshMode.FolderOnly : RefreshMode.Automatic);
+
+    private Task RefreshAsync(RefreshMode mode)
     {
         if (_refreshCancellation.IsCancellationRequested)
         {
             return _refreshTask;
         }
 
-        _announceRefreshResult |= announceResult;
-        if (announceResult)
+        RaisePropertyChanged(nameof(AutomaticBingDownloads));
+
+        // A request can join a running scan for feedback, but cannot change its Bing permissions.
+        var manual = mode != RefreshMode.Automatic;
+        _announceRefreshResult |= manual;
+        if (manual)
         {
             _logger.LogInformation("Requested a gallery refresh. Already running: {Refreshing}.",
                 !_refreshTask.IsCompleted);
         }
         if (_refreshTask.IsCompleted)
         {
-            _refreshTask = RunRefreshAsync(_refreshCancellation.Token);
+            _refreshTask = RunRefreshAsync(_refreshCancellation.Token, mode: mode);
         }
 
         return _refreshTask;
@@ -173,6 +295,7 @@ public class MainViewModel : BaseViewModel
 
     internal Task StopRefreshAsync()
     {
+        InvalidateFileCheck();
         _refreshCancellation.Cancel();
         return _refreshTask;
     }
@@ -184,20 +307,53 @@ public class MainViewModel : BaseViewModel
         return RefreshAsync();
     }
 
-    internal void CheckSelectedFile()
+    internal void SetPreviewReady(ImageInfo photo, bool ready)
     {
-        var exists = File.Exists(SelectedImage?.Path);
+        if (photo != PreviewPhoto)
+        {
+            return;
+        }
+
+        _previewReady = ready;
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    internal void InvalidateFileCheck() => _selectionVersion++;
+
+    internal Task CheckSelectedFileAsync()
+    {
+        if (_filePoll.IsCompleted && FileAction.IsCompleted && SelectedImage is { } image
+            && !_refreshCancellation.IsCancellationRequested)
+        {
+            _filePoll = VerifyFileAsync(image, _selectionVersion);
+        }
+        return _filePoll;
+    }
+
+    private async Task<bool> VerifyFileAsync(ImageInfo image, int version)
+    {
+        var exists = await Task.Run(() => FileExists(image.Path));
+        if (version != _selectionVersion || _refreshCancellation.IsCancellationRequested)
+        {
+            return false;
+        }
         if (exists != _selectedFileExists)
         {
             UpdateSelection(exists, selectionChanged: false);
         }
+        return exists;
     }
 
     private void UpdateSelection(bool exists, bool selectionChanged)
     {
         _selectedFileExists = exists;
+        if (!exists)
+        {
+            _previewReady = false;
+        }
         if (selectionChanged)
         {
+            UpdatePhotoPosition();
             RaisePropertyChanged(nameof(SelectedImage));
         }
         RaisePropertyChanged(nameof(PreviewPhoto));
@@ -205,7 +361,8 @@ public class MainViewModel : BaseViewModel
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private async Task RunRefreshAsync(CancellationToken cancellationToken, bool initialize = false)
+    private async Task RunRefreshAsync(CancellationToken cancellationToken, bool initialize = false,
+        RefreshMode mode = RefreshMode.Automatic)
     {
         IsRefreshing = true;
         RaisePropertyChanged(nameof(IsRefreshing));
@@ -215,12 +372,13 @@ public class MainViewModel : BaseViewModel
             {
                 await LoadCacheAsync(cancellationToken);
             }
-            await RefreshCoreAsync(cancellationToken);
+            await RefreshCoreAsync(cancellationToken, mode);
         }
         finally
         {
             IsRefreshing = false;
             RaisePropertyChanged(nameof(IsRefreshing));
+            CommandManager.InvalidateRequerySuggested();
         }
     }
 
@@ -232,6 +390,7 @@ public class MainViewModel : BaseViewModel
         {
             try
             {
+                _lastBingSuccess = await Task.Run(() => _bingDownloader?.LastSuccessfulCheck, cancellationToken);
                 var cached = await Task.Run(() => _library.ReadCachedAsync(folder, cancellationToken), cancellationToken);
                 if (folder == _settings.BasePath && !cancellationToken.IsCancellationRequested)
                 {
@@ -251,11 +410,17 @@ public class MainViewModel : BaseViewModel
         }
     }
 
-    private async Task RefreshCoreAsync(CancellationToken cancellationToken)
+    private async Task RefreshCoreAsync(CancellationToken cancellationToken, RefreshMode mode)
     {
-        while (!cancellationToken.IsCancellationRequested)
+        // A one-time Bing check only applies to the original folder. Local scans stay local.
+        var nextMode = mode == RefreshMode.CheckBing ? RefreshMode.Automatic : mode;
+        for (; !cancellationToken.IsCancellationRequested; mode = nextMode)
         {
             var folder = _settings.BasePath;
+            if (_loadedFolder != folder)
+            {
+                _lastScan = null;
+            }
             var reportRefresh = !_refreshSucceeded || _loadedFolder != folder;
             _logger.LogDebug("Scanning {WallpaperFolder}.", folder);
             _dispatch(() => UpdateRefreshStatus("Scanning the wallpaper folder…"));
@@ -278,18 +443,25 @@ public class MainViewModel : BaseViewModel
                     continue;
                 }
 
-                _dispatch(() =>
+                _lastScan = DateTimeOffset.Now;
+                _dispatch(() => ApplyImages(folder, images));
+                var bingResult = BingDownloadResult.Current;
+                var manualCheck = mode == RefreshMode.CheckBing && _bingDownloader is not null && AllowManualBingCheck();
+                var automaticCheck = mode == RefreshMode.Automatic && AutomaticBingDownloads;
+                if (_bingDownloader is not null && (manualCheck || automaticCheck))
                 {
-                    ApplyImages(folder, images);
-                    if (_bingDownloader is not null)
-                    {
-                        UpdateRefreshStatus("Checking Bing for wallpapers…");
-                    }
-                });
-                var checkBingNow = _announceRefreshResult;
-                var bingResult = _bingDownloader is null ? BingDownloadResult.Current
-                    : await Task.Run(() => _bingDownloader.CheckAsync(folder, checkBingNow, cancellationToken),
+                    _dispatch(() => UpdateRefreshStatus("Checking Bing for wallpapers…"));
+                    bingResult = await Task.Run(() => _bingDownloader.CheckAsync(folder, manualCheck, cancellationToken),
                         cancellationToken);
+                    if (!bingResult.HasFlag(BingDownloadResult.Paused))
+                    {
+                        _lastBingSuccess = _bingDownloader.LastSuccessfulCheck;
+                        if (!bingResult.HasFlag(BingDownloadResult.Failed))
+                        {
+                            _bingFailureReported = false;
+                        }
+                    }
+                }
 
                 if (folder != _settings.BasePath)
                 {
@@ -298,25 +470,32 @@ public class MainViewModel : BaseViewModel
 
                 if ((bingResult & (BingDownloadResult.Downloaded | BingDownloadResult.MetadataUpdated)) != 0)
                 {
+                    _dispatch(() => UpdateRefreshStatus("Scanning the wallpaper folder…"));
                     var updated = await Task.Run(() => _library.RefreshAsync(folder, cancellationToken), cancellationToken);
                     if (folder != _settings.BasePath)
                     {
                         continue;
                     }
 
+                    _lastScan = DateTimeOffset.Now;
                     _dispatch(() => ApplyImages(folder, updated));
                 }
 
                 var bingFailed = bingResult.HasFlag(BingDownloadResult.Failed);
+                var paused = !bingFailed && bingResult.HasFlag(BingDownloadResult.Paused);
                 _dispatch(() =>
                 {
                     var level = reportRefresh || _announceRefreshResult ? LogLevel.Information : LogLevel.Debug;
                     _logger.Log(level, "Gallery refreshed with {PhotoCount} photos. Bing retry needed: {CanRetry}.",
                         TotalImageCount, bingFailed);
                     FinishRefresh(bingFailed ? GetBingFailureStatus(bingResult)
-                        : bingResult.HasFlag(BingDownloadResult.Paused) ? "Bing paused by Windows network or power settings."
-                        : $"Gallery refreshed at {DateTime.Now:t}", error: bingFailed ? "Bing" : null, succeeded: true,
-                        downloaded: bingResult.HasFlag(BingDownloadResult.Downloaded));
+                        : paused ? "Windows network or power settings paused Bing downloads. " +
+                            "Downloads resume on the next scan after restrictions clear."
+                        : bingResult.HasFlag(BingDownloadResult.Downloaded) ? DownloadedMessage
+                        : manualCheck ? "Bing checked. No new wallpapers."
+                        : $"Folder refreshed at {_lastScan:t}", error: bingFailed ? "Bing" : null, succeeded: true,
+                        checkedBing: manualCheck,
+                        downloaded: bingResult.HasFlag(BingDownloadResult.Downloaded), paused: paused);
                 });
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -358,21 +537,11 @@ public class MainViewModel : BaseViewModel
     private void ApplyImages(string folder, List<ImageInfo> images)
     {
         var sameFolder = _loadedFolder == folder;
-        var count = _settings.InitialLoadingImageCount > 0
-            ? Math.Min(_settings.InitialLoadingImageCount, MaxFirstPageSize)
-            : ApplicationSettings.DefaultInitialLoadingImageCount;
-        // Keep the list scrollable even if a folder change doesn't raise ScrollChanged.
-        count = Math.Max(count, _visibleRows + 1);
-        var selection = sameFolder ? SelectedImage?.Path : null;
-        if (sameFolder)
+        if (!sameFolder)
         {
-            count = Math.Max(count, _images.Count);
-            if (selection is not null)
-            {
-                count = Math.Max(count, images.FindIndex(image => image.Path == selection) + 1);
-            }
+            _bingFailureReported = false;
+            _lastRefreshError = null;
         }
-
         _loadedFolder = folder;
         var previousCount = TotalImageCount;
         _allImages = images;
@@ -380,13 +549,78 @@ public class MainViewModel : BaseViewModel
         {
             RaisePropertyChanged(nameof(TotalImageCount));
         }
+        if (!sameFolder || images.Count == 0)
+        {
+            _selectionBeforeSearch = null;
+            _searchText = "";
+            _selectedSource = PhotoSource.All;
+            RaisePropertyChanged(nameof(SearchText));
+            RaisePropertyChanged(nameof(SelectedSource));
+        }
+        ApplyFilters(sameFolder ? SelectedImage?.Path : null, keepPage: sameFolder);
+    }
 
-        var visible = images.Take(count).ToList();
+    private bool MatchesSource(ImageInfo image) => SelectedSource switch
+    {
+        PhotoSource.Bing => image.BingDetails is not null,
+        PhotoSource.Local => image.BingDetails is null,
+        _ => true
+    };
+
+    private void ApplyFilters(string? selection, bool keepPage)
+    {
+        var previousCount = ResultCount;
+        _results = SelectedSource == PhotoSource.All && SearchText.Length == 0
+            ? _allImages
+            : _allImages.FindAll(image => MatchesSource(image) &&
+                (SearchText.Length == 0 || image.Name.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
+                 image.BingDetails?.Title?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) == true));
+        if (previousCount != ResultCount)
+        {
+            RaisePropertyChanged(nameof(ResultCount));
+        }
+
+        var count = _settings.InitialLoadingImageCount > 0
+            ? Math.Min(_settings.InitialLoadingImageCount, MaxFirstPageSize)
+            : ApplicationSettings.DefaultInitialLoadingImageCount;
+        // Keep the list scrollable even if a folder change doesn't raise ScrollChanged.
+        count = Math.Max(count, _visibleRows + 1);
+        if (keepPage)
+        {
+            count = Math.Max(count, _images.Count);
+        }
+        if (selection is not null)
+        {
+            count = Math.Max(count, _results.FindIndex(image => image.Path == selection) + 1);
+        }
+
+        var visible = _results.Take(count).ToList();
         if (!_images.Select(image => (image.Path, image.ModifiedUtc, image.BingDetails))
             .SequenceEqual(visible.Select(image => (image.Path, image.ModifiedUtc, image.BingDetails))))
         {
-            var selectedIndex = sameFolder && SelectedImage is { } current ? _images.IndexOf(current) : 0;
+            var selectedIndex = keepPage && SelectedImage is not null ? _selectedIndex : 0;
             var retained = visible.FirstOrDefault(image => image.Path == selection);
+            // WPF ignores a repeated SelectedItem value. Keep the selected object in the list while filtering.
+            if (retained is not null && retained == SelectedImage)
+            {
+                for (var i = _images.Count - 1; i >= 0; i--)
+                {
+                    if (_images[i] != retained)
+                    {
+                        _images.RemoveAt(i);
+                    }
+                }
+                for (var i = 0; i < visible.Count; i++)
+                {
+                    if (visible[i] != retained)
+                    {
+                        _images.Insert(i, visible[i]);
+                    }
+                }
+                UpdatePhotoPosition();
+                return;
+            }
+
             // Clearing the bound list temporarily sets SelectedItem to null, even for a retained photo.
             _restoringSelection = retained is not null;
             try
@@ -405,17 +639,54 @@ public class MainViewModel : BaseViewModel
             // If a file disappeared, stay at the same row or move to the new last row.
             SelectedImage = retained ?? _images.ElementAtOrDefault(selectedIndex) ?? _images.LastOrDefault();
         }
+        else if (selection != SelectedImage?.Path && selection is not null)
+        {
+            SelectedImage = _images.FirstOrDefault(image => image.Path == selection) ?? SelectedImage;
+        }
+        UpdatePhotoPosition();
+    }
+
+    private void UpdatePhotoPosition()
+    {
+        _selectedIndex = SelectedImage is null ? -1 : _images.IndexOf(SelectedImage);
+        var position = _selectedIndex < 0 ? null : $"Photo {_selectedIndex + 1} of {ResultCount}";
+        if (PhotoPosition != position)
+        {
+            PhotoPosition = position;
+            RaisePropertyChanged(nameof(PhotoPosition));
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private void MovePhoto(int step)
+    {
+        var index = _selectedIndex + step;
+        if (_selectedIndex < 0 || index < 0 || index >= ResultCount)
+        {
+            return;
+        }
+
+        if (index == _images.Count)
+        {
+            AppendPage();
+        }
+        SelectedImage = _images[index];
     }
 
     internal void UpdateViewport(int firstRow, int visibleRows)
     {
         _visibleRows = visibleRows;
-        if (firstRow + visibleRows + 1 < _images.Count || _images.Count == TotalImageCount)
+        if (firstRow + visibleRows + 1 < _images.Count || _images.Count == ResultCount)
         {
             return;
         }
 
-        foreach (var image in _allImages.Skip(_images.Count).Take(ApplicationSettings.DefaultInitialLoadingImageCount))
+        AppendPage();
+    }
+
+    private void AppendPage()
+    {
+        foreach (var image in _results.Skip(_images.Count).Take(ApplicationSettings.DefaultInitialLoadingImageCount))
         {
             _images.Add(image);
         }
@@ -424,8 +695,9 @@ public class MainViewModel : BaseViewModel
     private async Task RunFileActionAsync(Func<string, Task> action, string failureMessage,
         string? successMessage = null)
     {
-        CheckSelectedFile();
-        if (SelectedImage is not { } image || !_selectedFileExists)
+        // An older poll must not overwrite the result of this fresh check.
+        var version = ++_selectionVersion;
+        if (SelectedImage is not { } image || !await VerifyFileAsync(image, version))
         {
             return;
         }
@@ -433,7 +705,7 @@ public class MainViewModel : BaseViewModel
         try
         {
             await action(image.Path);
-            if (SelectedImage == image)
+            if (version == _selectionVersion)
             {
                 UpdatePhotoStatus(GetMissingFileStatus());
                 if (successMessage is not null)
@@ -447,13 +719,9 @@ public class MainViewModel : BaseViewModel
         {
             _logger.LogWarning(ex, "{WallpaperActionFailure} {WallpaperPath}. {FailureReason}",
                 failureMessage, image.Path, ex.Message);
-            if (SelectedImage == image)
+            if (version == _selectionVersion && await VerifyFileAsync(image, version))
             {
-                CheckSelectedFile();
-                if (_selectedFileExists)
-                {
-                    UpdatePhotoStatus(failureMessage, announce: true);
-                }
+                UpdatePhotoStatus(failureMessage, announce: true);
             }
         }
     }
@@ -489,24 +757,29 @@ public class MainViewModel : BaseViewModel
     }
 
     private void FinishRefresh(string status, string? error, string? unavailableFolder = null,
-        bool succeeded = false, bool downloaded = false)
+        bool succeeded = false, bool downloaded = false, bool paused = false, bool checkedBing = false)
     {
         var canRetry = error is not null;
-        UpdateRefreshStatus(status, canRetry, unavailableFolder, succeeded);
         var manual = _announceRefreshResult;
         _announceRefreshResult = false;
-        var newError = error is not null && error != _lastRefreshError;
+        // Local scans and pauses change the retry action without resolving a Bing failure.
+        var newError = error == "Bing" ? !_bingFailureReported : canRetry && error != _lastRefreshError;
+        if (error == "Bing")
+        {
+            _bingFailureReported = true;
+        }
         _lastRefreshError = error;
+        UpdateRefreshStatus(status, canRetry, unavailableFolder, succeeded, paused);
         if (!manual && !downloaded && !newError)
         {
             return;
         }
 
         var message = unavailableFolder is not null ? "Wallpaper folder unavailable. Choose a folder in Settings."
-            : downloaded && !canRetry ? "Downloaded new Bing wallpapers."
-            : succeeded && !canRetry && TotalImageCount == 0 ? "No photos in this folder."
+            : downloaded && !canRetry ? DownloadedMessage
+            : succeeded && !checkedBing && !canRetry && !paused && TotalImageCount == 0 ? "No photos in this folder."
             : status;
-        if (manual && GalleryRefreshStatus is null)
+        if (manual && (GalleryRefreshStatus is null || checkedBing && !canRetry))
         {
             NotificationRequested?.Invoke(message);
             return;
@@ -520,16 +793,20 @@ public class MainViewModel : BaseViewModel
     }
 
     private void UpdateRefreshStatus(string status, bool canRetry = false, string? unavailableFolder = null,
-        bool succeeded = false)
+        bool succeeded = false, bool paused = false)
     {
         _refreshSucceeded = succeeded;
         RefreshStatus = status;
         CanRetryRefresh = canRetry;
+        IsBingPaused = paused;
         UnavailableFolder = unavailableFolder;
+        RaisePropertyChanged(nameof(RefreshHistory));
         RaisePropertyChanged(nameof(RefreshStatus));
         RaisePropertyChanged(nameof(GalleryRefreshStatus));
         RaisePropertyChanged(nameof(FolderHint));
         RaisePropertyChanged(nameof(CanRetryRefresh));
+        RaisePropertyChanged(nameof(RetryLabel));
+        RaisePropertyChanged(nameof(IsBingPaused));
         RaisePropertyChanged(nameof(CanChooseFolder));
         RaisePropertyChanged(nameof(UnavailableFolder));
         CommandManager.InvalidateRequerySuggested();

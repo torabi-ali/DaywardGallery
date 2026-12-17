@@ -50,8 +50,11 @@
                         <StackPanel>
                             <Label Target="{Binding ElementName=FolderPath}" Content="_Wallpaper folder"
                                    Padding="0" FontSize="16" FontWeight="SemiBold" />
-                            <TextBlock Text="The gallery shows photos from this folder and saves Bing wallpapers here."
-                                       Style="{StaticResource SectionDescription}" />
+                            <TextBlock Style="{StaticResource SectionDescription}">
+                                The gallery shows only JPEG, PNG, or BMP files directly in this folder.
+                                Changing folders leaves existing photos in place.
+                                Bing wallpapers are saved here.
+                            </TextBlock>
                             <TextBox x:Name="FolderPath"
                                      Text="{Binding WallpaperFolder, UpdateSourceTrigger=PropertyChanged}"
                                      AutomationProperties.Name="Wallpaper folder"
@@ -68,12 +71,8 @@
                                         <AccessText Text="_Browse…" />
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{Binding CopyPathCommand}" AutomationProperties.Name="Copy path">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE8C8;" Style="{StaticResource LabeledActionIcon}" />
-                                        <AccessText Text="_Copy path" />
-                                    </StackPanel>
-                                </Button>
+                                <Button Command="{Binding OpenFolderCommand}"
+                                        Content="Open _folder" AutomationProperties.Name="Open folder" />
                             </WrapPanel>
                         </StackPanel>
                     </DockPanel>
@@ -81,16 +80,43 @@
 
                 <Border Style="{StaticResource SettingsSection}">
                     <DockPanel>
-                        <TextBlock Text="&#xE786;" Style="{StaticResource SectionIcon}" />
+                        <TextBlock Text="&#xE896;" Style="{StaticResource SectionIcon}" />
                         <StackPanel>
+                            <TextBlock Text="Bing wallpapers" Style="{StaticResource SectionHeading}" />
+                            <CheckBox x:Name="AutoBing" Margin="0,10,0,0"
+                                      AutomationProperties.Name="Automatically download Bing wallpapers"
+                                      AutomationProperties.HelpText="The first check can save up to 15 files in this folder."
+                                      IsChecked="{Binding AutomaticBingDownloads, UpdateSourceTrigger=PropertyChanged}">
+                                <AccessText TextWrapping="Wrap">Automatically _download Bing wallpapers</AccessText>
+                            </CheckBox>
+                            <TextBlock Style="{StaticResource SectionDescription}"
+                                       Text="The first check can save up to 15 files in this folder." />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Border Style="{StaticResource SettingsSection}">
+                    <DockPanel>
+                        <TextBlock Text="&#xE786;" Style="{StaticResource SectionIcon}" />
+                        <StackPanel x:Name="Slideshow">
                             <TextBlock Text="Windows slideshow" Style="{StaticResource SectionHeading}" />
                             <TextBlock Style="{StaticResource SectionDescription}">
-                                Dayward Gallery saves your changes before opening Windows Background settings.
-                                Select Slideshow there and choose this folder.
+                                If the folder does not exist, select Save to create it first.
+                                In Windows, choose Slideshow, select Browse and paste the copied path.
                             </TextBlock>
+                            <TextBlock Text="{Binding FullFolderPath, TargetNullValue='Enter a full wallpaper folder path.'}"
+                                       TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <Button Command="{Binding CopyPathCommand}" AutomationProperties.Name="Copy folder path"
+                                    AutomationProperties.HelpText="{Binding FullFolderPath}"
+                                    HorizontalAlignment="Left" Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8C8;" Style="{StaticResource LabeledActionIcon}" />
+                                    <AccessText Text="_Copy folder path" />
+                                </StackPanel>
+                            </Button>
                             <Button Command="{Binding OpenBackgroundSettingsCommand}"
                                     AutomationProperties.Name="Open Windows Background settings"
-                                    Style="{DynamicResource DaywardActionButton}" HorizontalAlignment="Left">
+                                    HorizontalAlignment="Left">
                                 <AccessText TextWrapping="Wrap">_Open Windows Background settings</AccessText>
                             </Button>
                         </StackPanel>
@@ -134,7 +160,7 @@
         <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,12,8,0">
             <Button Content="_Reset to defaults" Command="{Binding ResetCommand}" Margin="{StaticResource SpaceAfter}" />
             <Button Content="_Save" Command="{Binding SaveCommand}" IsDefault="True" MinWidth="80"
-                    Margin="{StaticResource SpaceAfter}" />
+                    Style="{DynamicResource DaywardActionButton}" Margin="{StaticResource SpaceAfter}" />
             <Button Content="Ca_ncel" Command="{Binding CancelCommand}" MinWidth="80" />
         </WrapPanel>
     </Grid>

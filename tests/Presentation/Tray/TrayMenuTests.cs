@@ -34,6 +34,10 @@ public class TrayMenuTests
         menu.UpdateLayout();
 
         var rows = menu.Items.OfType<MenuItem>().ToArray();
+        var refresh = rows.Single(item => item.Header as string == "_Refresh folder");
+        var bing = rows.Single(item => item.Header as string == "Check _Bing now");
+        Assert.AreEqual("Refresh", refresh.GetBindingExpression(MenuItem.CommandProperty)?.ParentBinding.Path.Path);
+        Assert.AreEqual("CheckBing", bing.GetBindingExpression(MenuItem.CommandProperty)?.ParentBinding.Path.Path);
         var exit = rows.Single(item => item.Header as string == "E_xit");
         var exitIcon = (TextBlock)exit.Icon;
         var text = (SolidColorBrush)theme["TextFillColorPrimaryBrush"];

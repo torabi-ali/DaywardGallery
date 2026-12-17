@@ -27,6 +27,8 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
     private readonly SemaphoreSlim _checkLock = new(1);
     private CheckState? _lastCheck;
 
+    public DateTimeOffset? LastSuccessfulCheck => (_lastCheck ??= ReadState())?.LastSuccessfulCheck;
+
     public async Task<BingDownloadResult> CheckAsync(string folder, bool checkNow, CancellationToken cancellationToken)
     {
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
@@ -64,7 +66,8 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             var failed = result.HasFlag(BingDownloadResult.Failed);
             _lastCheck = new CheckState(folder, now, failed, ArchiveFilled: previous?.ArchiveFilled == true || !failed,
                 LatestPublicationDate: failed ? previousDate : latestDate ?? previousDate, Market: market,
-                MetadataBackfilled: !backfillMetadata || !failed);
+                MetadataBackfilled: !backfillMetadata || !failed,
+                LastSuccessfulCheck: failed ? previous?.LastSuccessfulCheck : now);
             try
             {
                 await WriteFileAsync(statePath, JsonSerializer.SerializeToUtf8Bytes(_lastCheck), overwrite: true,
@@ -374,7 +377,11 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
     {
         try
         {
-            return JsonSerializer.Deserialize<CheckState>(File.ReadAllText(statePath));
+            var state = JsonSerializer.Deserialize<CheckState>(File.ReadAllText(statePath));
+            // Older files only recorded the latest attempt.
+            return state is { Failed: false, LastSuccessfulCheck: null }
+                ? state with { LastSuccessfulCheck = state.CheckedAt }
+                : state;
         }
         catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -418,7 +425,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
     }
 
     private sealed record CheckState(string Folder, DateTimeOffset CheckedAt, bool Failed, bool? ArchiveFilled,
-        DateOnly? LatestPublicationDate, string? Market, bool? MetadataBackfilled);
+        DateOnly? LatestPublicationDate, string? Market, bool? MetadataBackfilled, DateTimeOffset? LastSuccessfulCheck);
 
     private sealed record BingArchive(JsonElement[]? Images);
 }

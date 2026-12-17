@@ -7,18 +7,21 @@ namespace DaywardGallery.Presentation.Settings;
 public class WallpaperSetupViewModel : BaseViewModel
 {
     private const string BackgroundSettingsUri = "ms-settings:personalization-background";
+    private const string StartupRetryMessage = "Windows could not change the sign-in setting. Select Save to try again.";
+    private const string ResetMessage = "Select Save to apply the default folder, sign-in choice, automatic Bing "
+        + "downloads and automatic updates. Cancel keeps your saved settings.";
 
     private readonly ISettingService _settingService;
     private readonly ApplicationSettings _savedSettings;
+    private readonly ApplicationSettings _defaults;
     private readonly ILogger<WallpaperSetupViewModel> _logger;
     private readonly Action<ApplicationSettings> _applyStartup;
     private readonly Action<string> _copyPath;
-    private readonly Action<string> _openSettings;
-    private readonly Action? _folderChanged;
+    private readonly Action<string> _openShellTarget;
+    private readonly Action? _gallerySettingsChanged;
     private readonly Action<bool>? _updatesChanged;
     private string _wallpaperFolder;
     private bool _startupNeedsRetry;
-    private bool _resetPending;
 
     public string WallpaperFolder
     {
@@ -32,19 +35,35 @@ public class WallpaperSetupViewModel : BaseViewModel
 
             _wallpaperFolder = value;
             RaisePropertyChanged(nameof(WallpaperFolder));
+            RaisePropertyChanged(nameof(FullFolderPath));
             ShowFeedback(folderError: HasFolder() ? null : "Enter a folder path or select Browse.");
             CommandManager.InvalidateRequerySuggested();
         }
     }
 
-    public bool RunOnStartup { get; set; }
+    public bool RunOnStartup
+    {
+        get;
+        set => SetPreference(ref field, value, nameof(RunOnStartup));
+    }
 
-    public bool AutomaticUpdates { get; set; }
+    public bool AutomaticUpdates
+    {
+        get;
+        set => SetPreference(ref field, value, nameof(AutomaticUpdates));
+    }
+
+    public bool AutomaticBingDownloads
+    {
+        get;
+        set => SetPreference(ref field, value, nameof(AutomaticBingDownloads));
+    }
 
     public string? FolderError { get; private set; }
 
     public string? Status { get; private set; }
 
+    public RelayCommand OpenFolderCommand { get; }
     public RelayCommand CopyPathCommand { get; }
     public RelayCommand OpenBackgroundSettingsCommand { get; }
     public RelayCommand ResetCommand { get; }
@@ -55,25 +74,42 @@ public class WallpaperSetupViewModel : BaseViewModel
 
     internal WallpaperSetupViewModel(ISettingService settingService, ApplicationSettings savedSettings,
         ILogger<WallpaperSetupViewModel> logger, Action<ApplicationSettings> applyStartup, Action<string> copyPath,
-        Action<string> openSettings, Action? folderChanged = null, Action<bool>? updatesChanged = null)
+        Action<string> openShellTarget, Action? gallerySettingsChanged = null, Action<bool>? updatesChanged = null)
     {
         _settingService = settingService;
         _savedSettings = savedSettings;
+        _defaults = settingService.GetDefaults();
         _logger = logger;
         _applyStartup = applyStartup;
         _copyPath = copyPath;
-        _openSettings = openSettings;
-        _folderChanged = folderChanged;
+        _openShellTarget = openShellTarget;
+        _gallerySettingsChanged = gallerySettingsChanged;
         _updatesChanged = updatesChanged;
         _wallpaperFolder = savedSettings.BasePath;
         RunOnStartup = savedSettings.RunOnStartup;
         AutomaticUpdates = savedSettings.AutomaticUpdates;
+        AutomaticBingDownloads = savedSettings.AutomaticBingDownloads;
 
+        OpenFolderCommand = new(OpenFolder, HasFolder);
         CopyPathCommand = new(CopyPath, HasFolder);
         OpenBackgroundSettingsCommand = new(OpenBackgroundSettings, HasFolder);
-        ResetCommand = new(ResetToDefaults);
-        SaveCommand = new(Save, HasFolder);
+        ResetCommand = new(ResetToDefaults, () => DiffersFrom(_defaults));
+        SaveCommand = new(Save, () => HasFolder() && (HasChanges || _startupNeedsRetry));
         CancelCommand = new(() => CloseRequested?.Invoke());
+    }
+
+    private void SetPreference(ref bool preference, bool value, string property)
+    {
+        if (preference != value)
+        {
+            preference = value;
+            RaisePropertyChanged(property);
+            if (Status == ResetMessage)
+            {
+                ShowFeedback();
+            }
+            CommandManager.InvalidateRequerySuggested();
+        }
     }
 
     private bool HasFolder() => !string.IsNullOrWhiteSpace(FolderSetting);
@@ -93,8 +129,35 @@ public class WallpaperSetupViewModel : BaseViewModel
         }
     }
 
-    internal bool HasChanges => _resetPending || FolderSetting != _savedSettings.BasePath
-        || RunOnStartup != _savedSettings.RunOnStartup || AutomaticUpdates != _savedSettings.AutomaticUpdates;
+    public string? FullFolderPath
+    {
+        get
+        {
+            var folder = FolderSetting;
+            // Windows stops expanding a path at the first embedded null.
+            if (folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                var path = Environment.ExpandEnvironmentVariables(folder);
+                return Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : null;
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or SecurityException)
+            {
+                // The path can be incomplete while the user types.
+                return null;
+            }
+        }
+    }
+
+    internal bool HasChanges => DiffersFrom(_savedSettings);
+
+    private bool DiffersFrom(ApplicationSettings settings) =>
+        FolderSetting != settings.BasePath || RunOnStartup != settings.RunOnStartup
+        || AutomaticUpdates != settings.AutomaticUpdates || AutomaticBingDownloads != settings.AutomaticBingDownloads;
 
     internal void ReportFolderPickerFailure(Exception ex)
     {
@@ -116,14 +179,11 @@ public class WallpaperSetupViewModel : BaseViewModel
 
     private void ResetToDefaults()
     {
-        var defaults = _settingService.GetDefaults();
-        _resetPending = true;
-        WallpaperFolder = defaults.BasePath;
-        RunOnStartup = defaults.RunOnStartup;
-        AutomaticUpdates = defaults.AutomaticUpdates;
-        RaisePropertyChanged(nameof(RunOnStartup));
-        RaisePropertyChanged(nameof(AutomaticUpdates));
-        ShowFeedback("Defaults selected. Save to apply them or cancel to keep your settings.");
+        WallpaperFolder = _defaults.BasePath;
+        RunOnStartup = _defaults.RunOnStartup;
+        AutomaticUpdates = _defaults.AutomaticUpdates;
+        AutomaticBingDownloads = _defaults.AutomaticBingDownloads;
+        ShowFeedback(HasChanges ? ResetMessage : _startupNeedsRetry ? StartupRetryMessage : null);
     }
 
     private void Save()
@@ -134,6 +194,31 @@ public class WallpaperSetupViewModel : BaseViewModel
         if (folderPath is not null && TrySave(folderPath))
         {
             CloseRequested?.Invoke();
+        }
+    }
+
+    private void OpenFolder()
+    {
+        if (GetFolderPath(create: false) is not { } path)
+        {
+            return;
+        }
+
+        if (!Directory.Exists(path))
+        {
+            ShowFeedback(folderError: "Folder unavailable. Check the drive or select Save to create a new folder.");
+            return;
+        }
+
+        try
+        {
+            _openShellTarget(path);
+            ShowFeedback(_startupNeedsRetry ? StartupRetryMessage : null);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            _logger.LogWarning(ex, "Could not open the wallpaper folder.");
+            ShowFeedback("Could not open the folder. Copy the folder path and paste it into File Explorer.");
         }
     }
 
@@ -158,29 +243,22 @@ public class WallpaperSetupViewModel : BaseViewModel
 
     private void OpenBackgroundSettings()
     {
-        if (GetFolderPath(create: true) is not { } folderPath)
-        {
-            return;
-        }
-
-        var saveChanges = HasChanges || _startupNeedsRetry;
-        if (saveChanges && !TrySave(folderPath))
-        {
-            return;
-        }
-
+        string? status = null;
         try
         {
-            _openSettings(BackgroundSettingsUri);
-            ShowFeedback(saveChanges ? "Settings saved." : null);
+            _openShellTarget(BackgroundSettingsUri);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
             _logger.LogWarning(ex, "Could not open Windows Background settings. {FailureReason}", ex.Message);
-            ShowFeedback((saveChanges ? "Settings saved. " : string.Empty)
-                + "Could not open Background settings. "
-                + "In Windows Settings, go to Personalization > Background.");
+            status = "Could not open Background settings. In Windows Settings, go to Personalization > Background.";
         }
+
+        if (_startupNeedsRetry)
+        {
+            status = status is null ? StartupRetryMessage : $"{status} {StartupRetryMessage}";
+        }
+        ShowFeedback(status, FolderError);
     }
 
     private string? GetFolderPath(bool create)
@@ -191,9 +269,7 @@ public class WallpaperSetupViewModel : BaseViewModel
             return null;
         }
 
-        var folderSetting = FolderSetting;
-        var path = Environment.ExpandEnvironmentVariables(folderSetting);
-        if (!Path.IsPathFullyQualified(path))
+        if (FullFolderPath is not { } path)
         {
             ShowFeedback(folderError: "Enter a full folder path or select Browse.");
             return null;
@@ -201,7 +277,6 @@ public class WallpaperSetupViewModel : BaseViewModel
 
         try
         {
-            path = Path.GetFullPath(path);
             if (File.Exists(path))
             {
                 ShowFeedback(folderError: "A file already uses this path. Choose a folder instead.");
@@ -228,12 +303,12 @@ public class WallpaperSetupViewModel : BaseViewModel
     {
         if (HasChanges)
         {
-            var folderSetting = FolderSetting;
-            var settings = (_resetPending ? _settingService.GetDefaults() : _savedSettings) with
+            var settings = _savedSettings with
             {
-                BasePath = folderSetting,
+                BasePath = FolderSetting,
                 RunOnStartup = RunOnStartup,
-                AutomaticUpdates = AutomaticUpdates
+                AutomaticUpdates = AutomaticUpdates,
+                AutomaticBingDownloads = AutomaticBingDownloads
             };
             try
             {
@@ -254,8 +329,8 @@ public class WallpaperSetupViewModel : BaseViewModel
             _logger.LogInformation(
                 "Saved settings. Folder changed: {FolderChanged}, startup: {RunOnStartup}, updates: {AutomaticUpdates}.",
                 folderChanged, settings.RunOnStartup, settings.AutomaticUpdates);
-            _resetPending = false;
-            _savedSettings.InitialLoadingImageCount = settings.InitialLoadingImageCount;
+            var downloadsChanged = _savedSettings.AutomaticBingDownloads != settings.AutomaticBingDownloads;
+            _savedSettings.AutomaticBingDownloads = settings.AutomaticBingDownloads;
             _savedSettings.BasePath = folderPath;
             _savedSettings.RunOnStartup = settings.RunOnStartup;
             if (_savedSettings.AutomaticUpdates != settings.AutomaticUpdates)
@@ -264,9 +339,9 @@ public class WallpaperSetupViewModel : BaseViewModel
                 _updatesChanged?.Invoke(settings.AutomaticUpdates);
             }
             WallpaperFolder = folderPath;
-            if (folderChanged)
+            if (folderChanged || downloadsChanged)
             {
-                _folderChanged?.Invoke();
+                _gallerySettingsChanged?.Invoke();
             }
         }
 
@@ -281,7 +356,7 @@ public class WallpaperSetupViewModel : BaseViewModel
         {
             _logger.LogWarning(ex, "Could not apply the Windows startup choice. {FailureReason}", ex.Message);
             _startupNeedsRetry = true;
-            ShowFeedback("Settings saved. Windows could not change the sign-in setting. Select Save to try again.");
+            ShowFeedback($"Settings saved. {StartupRetryMessage}");
             return false;
         }
     }

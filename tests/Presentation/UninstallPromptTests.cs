@@ -10,11 +10,11 @@ public class UninstallPromptTests
     [DataRow(true)]
     public void OnlyConfirmedUninstallCancelsTheUpdateBeforeReleasingTheRestart(bool confirm)
     {
-        var prompt = new UninstallPrompt();
+        var prompt = new ExitPrompt();
         using var update = new CancellationTokenSource();
         var restartWait = Task.CompletedTask;
 
-        var result = prompt.Show(() =>
+        var result = prompt.Show("Confirm uninstall", () =>
         {
             Assert.IsTrue(prompt.IsOpen);
             restartWait = prompt.Closed;
@@ -36,9 +36,9 @@ public class UninstallPromptTests
     [TestMethod]
     public void DialogFailureReleasesTheRestartWithoutCancelingTheUpdate()
     {
-        var prompt = new UninstallPrompt();
+        var prompt = new ExitPrompt();
         Task? restartWait = null;
-        _ = Assert.ThrowsExactly<InvalidOperationException>(() => prompt.Show(() =>
+        _ = Assert.ThrowsExactly<InvalidOperationException>(() => prompt.Show("Confirm uninstall", () =>
         {
             restartWait = prompt.Closed;
             throw new InvalidOperationException("Dialog failed.");

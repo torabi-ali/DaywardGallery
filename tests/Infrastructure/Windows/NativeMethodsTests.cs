@@ -37,6 +37,8 @@ public class NativeMethodsTests
     }
 
     [TestMethod]
+    [DataRow(NativeMethods.WallpaperStyle.Center, "0", "0")]
+    [DataRow(NativeMethods.WallpaperStyle.Stretch, "2", "0")]
     [DataRow(NativeMethods.WallpaperStyle.Tile, "0", "1")]
     [DataRow(NativeMethods.WallpaperStyle.Fit, "6", "0")]
     [DataRow(NativeMethods.WallpaperStyle.Fill, "10", "0")]
@@ -44,7 +46,42 @@ public class NativeMethodsTests
     public void WallpaperStylesUseTheWindowsRegistryValues(NativeMethods.WallpaperStyle style,
         string wallpaperStyle, string tileWallpaper)
     {
-        Assert.AreEqual((wallpaperStyle, tileWallpaper), NativeMethods.WallpaperRegistryValues(style));
+        var desktop = new Dictionary<string, object?> { ["WallpaperStyle"] = "6" };
+        void Write(string name, object? value) => desktop[name] = value;
+        void CheckPosition()
+        {
+            Assert.AreEqual(wallpaperStyle, desktop["WallpaperStyle"]);
+            Assert.AreEqual(tileWallpaper, desktop["TileWallpaper"]);
+        }
+
+        Assert.ThrowsExactly<Win32Exception>(() => NativeMethods.ApplyWithPosition(style,
+            name => desktop.GetValueOrDefault(name), Write, () =>
+            {
+                CheckPosition();
+                NativeMethods.ApplyDesktopWallpaper("photo.jpg", (_, _, _, _) => false);
+            }));
+        Assert.AreEqual("6", desktop["WallpaperStyle"]);
+        Assert.IsNull(desktop["TileWallpaper"]);
+
+        NativeMethods.ApplyWithPosition(style, name => desktop.GetValueOrDefault(name), Write, CheckPosition);
+        CheckPosition();
+    }
+
+    [TestMethod]
+    public void FailedTileWriteRestoresThePreviousStyle()
+    {
+        var desktop = new Dictionary<string, object?> { ["WallpaperStyle"] = "0", ["TileWallpaper"] = "1" };
+        Assert.ThrowsExactly<UnauthorizedAccessException>(() => NativeMethods.ApplyWithPosition(
+            NativeMethods.WallpaperStyle.Fill, name => desktop[name], (name, value) =>
+            {
+                if (name == "TileWallpaper" && Equals(value, "0"))
+                {
+                    throw new UnauthorizedAccessException();
+                }
+                desktop[name] = value;
+            }, () => Assert.Fail("Do not apply a partial position.")));
+        Assert.AreEqual("0", desktop["WallpaperStyle"]);
+        Assert.AreEqual("1", desktop["TileWallpaper"]);
     }
 
     [TestMethod]
