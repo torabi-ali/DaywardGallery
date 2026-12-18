@@ -13,10 +13,16 @@ internal sealed class ExitPrompt
     public string? Status { get; private set; }
     public Task Closed => _closed?.Task ?? Task.CompletedTask;
 
+    /// <summary>
+    /// Coordinates tray exit confirmation with any pending update.
+    /// </summary>
     public bool ShowTrayExit(WallpaperSetupWindow? setup, Action<Window> showWindow,
         Func<IntPtr, Forms.TaskDialogPage, Forms.TaskDialogButton> show, Action cancelUpdate) =>
         Show("Confirm exit", () => ConfirmTrayExit(setup, showWindow, show), cancelUpdate);
 
+    /// <summary>
+    /// Checks whether unsaved settings may be discarded before exit.
+    /// </summary>
     private static bool ConfirmTrayExit(WallpaperSetupWindow? setup, Action<Window> showWindow,
         Func<IntPtr, Forms.TaskDialogPage, Forms.TaskDialogButton> show)
     {
@@ -46,6 +52,9 @@ internal sealed class ExitPrompt
         return false;
     }
 
+    /// <summary>
+    /// Keeps restart waiting until the prompt closes and cancels the update only on confirmation.
+    /// </summary>
     public bool Show(string status, Func<bool> confirm, Action cancelUpdate)
     {
         if (IsOpen)

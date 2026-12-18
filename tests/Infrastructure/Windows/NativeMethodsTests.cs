@@ -7,12 +7,18 @@ public class NativeMethodsTests
 {
     private const string InstalledPath = @"C:\Program Files\DaywardGallery\DaywardGallery.exe";
 
+    /// <summary>
+    /// Checks quoting and the sign-in flag for executable paths with spaces.
+    /// </summary>
     [TestMethod]
     public void SignInCommandQuotesTheExecutableAndAddsTheSignInArgument()
     {
         Assert.AreEqual($"\"{InstalledPath}\" --sign-in", NativeMethods.SignInCommand(InstalledPath));
     }
 
+    /// <summary>
+    /// Verifies that a different installation cannot claim the sign-in entry.
+    /// </summary>
     [TestMethod]
     [DataRow("\"" + InstalledPath + "\" --sign-in", true)]
     [DataRow("\"" + InstalledPath + "\"", false)]
@@ -25,6 +31,9 @@ public class NativeMethodsTests
         Assert.AreEqual(expected, NativeMethods.IsStartupCommandFor(command, InstalledPath));
     }
 
+    /// <summary>
+    /// Checks that a missing image is rejected before Windows changes the wallpaper.
+    /// </summary>
     [TestMethod]
     public void SetWallpaperRejectsAMissingFile()
     {
@@ -36,6 +45,9 @@ public class NativeMethodsTests
         Assert.AreEqual(path, failure.FileName);
     }
 
+    /// <summary>
+    /// Checks each style's registry values and rollback after a failed wallpaper change.
+    /// </summary>
     [TestMethod]
     [DataRow(NativeMethods.WallpaperStyle.Center, "0", "0")]
     [DataRow(NativeMethods.WallpaperStyle.Stretch, "2", "0")]
@@ -47,7 +59,9 @@ public class NativeMethodsTests
         string wallpaperStyle, string tileWallpaper)
     {
         var desktop = new Dictionary<string, object?> { ["WallpaperStyle"] = "6" };
+        // Records a registry write in the simulated desktop settings.
         void Write(string name, object? value) => desktop[name] = value;
+        // Compares the simulated style and tiling values with the requested position.
         void CheckPosition()
         {
             Assert.AreEqual(wallpaperStyle, desktop["WallpaperStyle"]);
@@ -67,6 +81,9 @@ public class NativeMethodsTests
         CheckPosition();
     }
 
+    /// <summary>
+    /// Verifies that a failed tiling change rolls back the style already written.
+    /// </summary>
     [TestMethod]
     public void FailedTileWriteRestoresThePreviousStyle()
     {
@@ -84,6 +101,9 @@ public class NativeMethodsTests
         Assert.AreEqual("1", desktop["TileWallpaper"]);
     }
 
+    /// <summary>
+    /// Checks that Windows wallpaper errors reach the caller.
+    /// </summary>
     [TestMethod]
     [DataRow(5, DisplayName = "Windows provides an error code")]
     [DataRow(0, DisplayName = "Windows provides no error code")]
@@ -101,6 +121,9 @@ public class NativeMethodsTests
         Assert.AreEqual(expectedMessage, failure.Message);
     }
 
+    /// <summary>
+    /// Verifies that a successful Windows wallpaper call completes without error.
+    /// </summary>
     [TestMethod]
     public void ApplyDesktopWallpaperAcceptsNativeSuccess()
     {

@@ -18,6 +18,8 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
+    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -27,7 +29,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Version>1.4.2</Version>
+    <Version>1.5.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Authors>Ali Torabi</Authors>
     <Company>$(Authors)</Company>
@@ -44,6 +46,11 @@
     <RepositoryUrl>https://github.com/torabi-ali/DaywardGallery</RepositoryUrl>
     <Description>Browse local photos, set your wallpaper, and use your photo folder in a Windows slideshow.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Precompiling the Windows SDK adds substantial size for a small set of APIs. -->
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+  </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="appsettings.json" LogicalName="appsettings.json" />

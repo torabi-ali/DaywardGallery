@@ -54,11 +54,17 @@ internal sealed class WindowsInstallation : IDisposable
     public static Version CurrentVersion { get; } = ReadVersion(ProcessPath);
     public static bool IsInstalled => StartupExtensions.IsSingleFile && IsRunningFrom(InstalledExecutable);
 
+    /// <summary>
+    /// Checks whether the installed copy is registered to run at sign-in.
+    /// </summary>
     internal static bool HasStartupRegistration() => NativeMethods.HasStartupRegistration(InstalledExecutable);
 
     private static string ProcessPath => Environment.ProcessPath
         ?? throw new InvalidOperationException("The app executable path is unavailable.");
 
+    /// <summary>
+    /// Selects the data folder for the current build and environment.
+    /// </summary>
     private static string GetDataDirectory()
     {
 #if DEBUG
@@ -70,6 +76,9 @@ internal sealed class WindowsInstallation : IDisposable
         return LocalDataDirectory;
     }
 
+    /// <summary>
+    /// Handles installation and maintenance requests and decides whether this process should start WPF.
+    /// </summary>
     public bool StartApplication(string[] arguments)
     {
         // A source build needs its adjacent files and cannot install itself by copying the executable.
@@ -173,6 +182,9 @@ internal sealed class WindowsInstallation : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Attempts to launch an eligible staged update before the gallery opens.
+    /// </summary>
     internal bool TryApplyStagedUpdate(bool automaticUpdates)
     {
         if (!IsInstalled || _startupReady is not null)
@@ -203,6 +215,9 @@ internal sealed class WindowsInstallation : IDisposable
         return false;
     }
 
+    /// <summary>
+    /// Signals successful startup and removes rollback files.
+    /// </summary>
     internal void ConfirmStartup()
     {
         if (!IsInstalled)
@@ -226,11 +241,20 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Checks whether the supplied failure marker contains this update's digest.
+    /// </summary>
     internal static bool FailedPreviously(ReleaseUpdate update, string marker) =>
         File.Exists(marker) && File.ReadAllText(marker) == Convert.ToHexString(update.Digest);
 
+    /// <summary>
+    /// Checks whether this installation already failed to apply the same update.
+    /// </summary>
     internal static bool FailedPreviously(ReleaseUpdate update) => FailedPreviously(update, FailedUpdate);
 
+    /// <summary>
+    /// Rebuilds installation entries and restores sign-in startup when the repair marker requests it.
+    /// </summary>
     private static void RepairRegistration()
     {
         RegisterInstallation();
@@ -241,6 +265,9 @@ internal sealed class WindowsInstallation : IDisposable
         File.Delete(RepairMarker);
     }
 
+    /// <summary>
+    /// Tries to claim the profile for startup or contact the running instance.
+    /// </summary>
     private static FileStream? AcquireApplicationLock(string[] arguments)
     {
         if (arguments.Length != 0)
@@ -264,6 +291,9 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Records the update digest before starting the helper so failures can be recognized.
+    /// </summary>
     internal static void BeginUpdate(ReleaseUpdate update, string marker, Action<string> startHelper)
     {
         // ConfirmStartup removes the marker only after the new version is running.
@@ -272,6 +302,9 @@ internal sealed class WindowsInstallation : IDisposable
         startHelper(digest);
     }
 
+    /// <summary>
+    /// Hands the staged update to a helper that can replace the running executable.
+    /// </summary>
     public void ApplyUpdate(ReleaseUpdate update, bool signIn = false)
     {
         BeginUpdate(update, FailedUpdate, digest =>
@@ -290,18 +323,27 @@ internal sealed class WindowsInstallation : IDisposable
             }));
     }
 
+    /// <summary>
+    /// Releases the startup signal and the lock on the active profile.
+    /// </summary>
     public void Dispose()
     {
         _startupReady?.Dispose();
         _applicationLock?.Dispose();
     }
 
+    /// <summary>
+    /// Reads the major, minor, and build numbers from an executable.
+    /// </summary>
     public static Version ReadVersion(string executable)
     {
         var metadata = FileVersionInfo.GetVersionInfo(executable);
         return new Version(metadata.FileMajorPart, metadata.FileMinorPart, metadata.FileBuildPart);
     }
 
+    /// <summary>
+    /// Confirms the requested installation and launches the installed copy.
+    /// </summary>
     private static void InstallFromDownload()
     {
         var installed = File.Exists(InstalledExecutable) ? ReadVersion(InstalledExecutable) : null;
@@ -370,8 +412,14 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Builds the session event name for a maintenance request.
+    /// </summary>
     private static string HandoffEventName(string handoff) => $@"Local\DaywardGallery-maintenance-{handoff}";
 
+    /// <summary>
+    /// Signals helper readiness and waits for the parent to confirm the request.
+    /// </summary>
     internal static bool ConfirmHandoff(string handoff)
     {
         var eventName = HandoffEventName(handoff);
@@ -389,6 +437,9 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Launches a temporary helper to remove the installed copy after exit.
+    /// </summary>
     internal static void StartUninstall()
     {
         if (!IsInstalled)
@@ -409,6 +460,9 @@ internal sealed class WindowsInstallation : IDisposable
         });
     }
 
+    /// <summary>
+    /// Starts a copy of the executable and confirms the handoff once it signals readiness.
+    /// </summary>
     private static void StartHelper(string executable, Func<string, ProcessStartInfo> command)
     {
         var handoff = Guid.NewGuid().ToString("N");
@@ -437,6 +491,9 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Finishes the pending upgrade after the original process exits.
+    /// </summary>
     private static void CompleteUpdate(string[] arguments)
     {
         if (arguments is not [UpdateArgument, var parentId, var handoff, var digest, ..]
@@ -476,6 +533,9 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Waits for the specified process to exit if it is still running.
+    /// </summary>
     private static void WaitForExit(string processIdText)
     {
         if (!int.TryParse(processIdText, out var processId) || processId <= 0 || processId == Environment.ProcessId)
@@ -502,11 +562,20 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Builds the event name used by a newly installed process to confirm startup.
+    /// </summary>
     private static string StartupEventName(string token) => $@"Local\DaywardGallery-startup-{token}";
 
+    /// <summary>
+    /// Opens the gate that excludes competing launches during a startup handoff.
+    /// </summary>
     private static FileStream OpenStartupGate(string directory) =>
         new(Path.Combine(directory, "startup.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
+    /// <summary>
+    /// Replaces the installed executable and waits for the new copy to confirm startup.
+    /// </summary>
     private static void InstallPendingExecutable(FileStream installLock, bool signIn = false, bool? startupChoice = null)
     {
         // Keep other launches out while the child takes over the application lock.
@@ -516,6 +585,7 @@ internal sealed class WindowsInstallation : IDisposable
         ReplaceExecutable(PendingExecutable, InstalledExecutable, PreviousExecutable, RegisterInstallation,
             StartAndWait, UndoFirstInstall);
 
+        // Launches the installed copy and waits for its startup signal.
         void StartAndWait()
         {
             if (startupChoice is bool runOnStartup && !File.Exists(UserSettingsPath))
@@ -537,6 +607,7 @@ internal sealed class WindowsInstallation : IDisposable
             }
         }
 
+        // Removes registration left by an unsuccessful first installation.
         void UndoFirstInstall()
         {
             NativeMethods.DisableRunOnStartup(InstalledExecutable);
@@ -550,6 +621,9 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Registers and launches the replacement, rolling back if either step fails.
+    /// </summary>
     internal static void ReplaceExecutable(string pending, string installed, string previous,
         Action register, Action start, Action unregister)
     {
@@ -584,6 +658,9 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Retries file recovery while Windows still holds the executable.
+    /// </summary>
     private static void RetryRollback(Action restoreFile)
     {
         for (var attempt = 0; ; attempt++)
@@ -602,6 +679,9 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Starts the installed application with optional maintenance or sign-in arguments.
+    /// </summary>
     private static Process StartChild(string? command = null, string? argument = null, bool signIn = false)
     {
         var startInfo = CreateStartInfo(InstalledExecutable);
@@ -623,6 +703,9 @@ internal sealed class WindowsInstallation : IDisposable
             ?? throw new InvalidOperationException($"Windows could not start {ProductName}.");
     }
 
+    /// <summary>
+    /// Prepares a launch using the installation's working directory.
+    /// </summary>
     private static ProcessStartInfo CreateStartInfo(string executable) => new()
     {
         FileName = executable,
@@ -630,6 +713,9 @@ internal sealed class WindowsInstallation : IDisposable
         UseShellExecute = false
     };
 
+    /// <summary>
+    /// Attempts to remove a file and treats an absent file as success.
+    /// </summary>
     private static bool TryDelete(string path)
     {
         try
@@ -647,6 +733,9 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Removes maintenance helpers and staged files unless a helper is still busy.
+    /// </summary>
     private static void ClearUpdateFiles()
     {
         if (!TryDelete(UpdateHelperExecutable) || !TryDelete(MaintenanceExecutable))
@@ -657,6 +746,9 @@ internal sealed class WindowsInstallation : IDisposable
         ClearStagedUpdate();
     }
 
+    /// <summary>
+    /// Discards the pending update, its manifest, and incomplete downloads.
+    /// </summary>
     internal static void ClearStagedUpdate()
     {
         TryDelete(PendingExecutable + ".json");
@@ -665,6 +757,9 @@ internal sealed class WindowsInstallation : IDisposable
         TryDelete(PendingExecutable);
     }
 
+    /// <summary>
+    /// Clears pending updates and removes the installed application.
+    /// </summary>
     private static void Uninstall()
     {
         ClearStagedUpdate();
@@ -689,6 +784,9 @@ internal sealed class WindowsInstallation : IDisposable
         WindowsNotifications.Unregister();
     }
 
+    /// <summary>
+    /// Unregisters the application before deleting it and restores registration on failure.
+    /// </summary>
     internal static void RemoveInstallation(string installed, string marker, Action unregister, Action restore,
         bool startup = false)
     {
@@ -707,6 +805,9 @@ internal sealed class WindowsInstallation : IDisposable
         TryDelete(marker);
     }
 
+    /// <summary>
+    /// Creates the Start menu shortcut and Windows uninstall entry.
+    /// </summary>
     private static void RegisterInstallation()
     {
         var metadata = FileVersionInfo.GetVersionInfo(InstalledExecutable);
@@ -746,16 +847,25 @@ internal sealed class WindowsInstallation : IDisposable
         key.SetValue("DisplayName", ProductName);
     }
 
+    /// <summary>
+    /// Removes the application's Windows registrations and shortcut.
+    /// </summary>
     private static void UnregisterInstallation()
     {
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
         File.Delete(ShortcutPath);
     }
 
+    /// <summary>
+    /// Claims the profile lock for maintenance or fails if it remains busy.
+    /// </summary>
     private static FileStream AcquireLock() => TryAcquireLock(DataDirectory, InstallationLockTimeout)
         ?? throw new InvalidOperationException($"{ProductName} is running. Right-click its icon in the system tray, "
             + $"choose Exit {ProductName}, then try again.");
 
+    /// <summary>
+    /// Attempts to lock the data folder within the specified timeout.
+    /// </summary>
     internal static FileStream? TryAcquireLock(string dataDirectory, TimeSpan timeout = default, bool handoff = false)
     {
         Directory.CreateDirectory(dataDirectory);
@@ -790,11 +900,20 @@ internal sealed class WindowsInstallation : IDisposable
         }
     }
 
+    /// <summary>
+    /// Recognizes Windows sharing and lock violations.
+    /// </summary>
     private static bool IsSharingViolation(IOException exception) => (exception.HResult & 0xFFFF) is 32 or 33;
 
+    /// <summary>
+    /// Compares the current executable path with the specified path.
+    /// </summary>
     private static bool IsRunningFrom(string executable) =>
         string.Equals(ProcessPath, executable, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Asks the user to confirm an installation action.
+    /// </summary>
     private static bool Confirm(string message) =>
         MessageBox.Show(message, ProductName, MessageBoxButton.YesNo, MessageBoxImage.Question,
             MessageBoxResult.No) == MessageBoxResult.Yes;

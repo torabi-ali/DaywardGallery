@@ -4,11 +4,20 @@ namespace DaywardGallery.Infrastructure.Windows;
 
 internal static class WindowsBackgroundActivity
 {
+    /// <summary>
+    /// Checks whether Windows energy saver is active.
+    /// </summary>
     internal static bool EnergySaverEnabled() =>
         GetSystemPowerStatus(out var status) && status.SystemStatusFlag == 1;
 
+    /// <summary>
+    /// Checks whether power or network conditions call for deferring Bing requests.
+    /// </summary>
     internal static bool PauseBingDownloads() => EnergySaverEnabled() || ReadNetworkCost().Defer;
 
+    /// <summary>
+    /// Queries Windows for the cost of the default internet connection.
+    /// </summary>
     internal static (bool Defer, bool Metered) ReadNetworkCost()
     {
         try
@@ -25,6 +34,9 @@ internal static class WindowsBackgroundActivity
         }
     }
 
+    /// <summary>
+    /// Determines whether to defer downloads and whether the connection is metered.
+    /// </summary>
     internal static (bool Defer, bool Metered) ClassifyNetworkCost(int result, uint cost)
     {
         const int pending = unchecked((int)0x8000000A);
@@ -46,10 +58,16 @@ internal static class WindowsBackgroundActivity
     [ComImport, Guid("DCB00008-570F-4A9B-8D69-199FDBA5723B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface INetworkCostManager
     {
+        /// <summary>
+        /// Gets the network cost flags for a destination or the default connection.
+        /// </summary>
         [PreserveSig]
         int GetCost(out uint cost, IntPtr destination);
     }
 
+    /// <summary>
+    /// Reads the Windows power status, including the energy saver flag.
+    /// </summary>
     [DllImport("kernel32.dll")]
     private static extern bool GetSystemPowerStatus(out SystemPowerStatus status);
 

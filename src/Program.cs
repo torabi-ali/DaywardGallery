@@ -8,6 +8,9 @@ namespace DaywardGallery;
 
 internal static class Program
 {
+    /// <summary>
+    /// Handles launch arguments and initializes application services before starting WPF.
+    /// </summary>
     [STAThread]
     private static int Main(string[] args)
     {
@@ -60,6 +63,9 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// Loads preferences, handles pending updates, and migrates the database before running WPF.
+    /// </summary>
     private static int RunApplication(IServiceProvider services)
     {
         var logger = services.GetRequiredService<ILogger<App>>();
@@ -117,6 +123,9 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// Retries loading settings while the user chooses to repair the file.
+    /// </summary>
     private static bool TryLoadSettings(IServiceProvider services, ILogger<App> logger,
         [NotNullWhen(true)] out ApplicationSettings? settings)
     {
@@ -143,6 +152,9 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// Offers to open the settings folder and retry loading the file.
+    /// </summary>
     private static bool RetrySettings(string path, string reason, ILogger<App> logger)
     {
         var exit = Forms.TaskDialogButton.Cancel;
@@ -179,6 +191,9 @@ internal static class Program
         return Forms.TaskDialog.ShowDialog(page) == retry;
     }
 
+    /// <summary>
+    /// Records an unexpected application failure.
+    /// </summary>
     private static void LogUnexpectedError(ILogger<App> logger, Exception exception)
     {
         logger.LogError(exception, "DaywardGallery encountered an unexpected error. {FailureReason}",

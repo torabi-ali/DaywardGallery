@@ -6,6 +6,9 @@ namespace DaywardGallery.Tests.Infrastructure.Windows;
 [TestClass]
 public class WindowsNotificationsTests
 {
+    /// <summary>
+    /// Verifies that each development profile retains its own notification protocol.
+    /// </summary>
     [TestMethod]
     public void DevelopmentProfilesHaveDistinctStableNotificationProtocols()
     {
@@ -16,6 +19,9 @@ public class WindowsNotificationsTests
         Assert.AreEqual(debug, WindowsNotifications.DevelopmentAppId(@"c:\repo\bin\debug\DaywardGallery.Dev"));
     }
 
+    /// <summary>
+    /// Checks that message content cannot change the toast activation target.
+    /// </summary>
     [TestMethod]
     public void NotificationKeepsMessageAsTextAndUsesFixedActivation()
     {

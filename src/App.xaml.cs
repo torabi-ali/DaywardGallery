@@ -25,6 +25,9 @@ public partial class App : Application
     private bool _showedTrayHint;
     private bool _isShuttingDown;
 
+    /// <summary>
+    /// Connects the WPF application to its services and notification targets.
+    /// </summary>
     internal App(IServiceProvider services)
     {
         _services = services;
@@ -38,6 +41,9 @@ public partial class App : Application
             _logger);
     }
 
+    /// <summary>
+    /// Creates the gallery and tray controls and starts listening for activation and refresh requests.
+    /// </summary>
     protected override void OnStartup(StartupEventArgs e)
     {
         var language = XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag);
@@ -120,8 +126,14 @@ public partial class App : Application
         SetAutomaticUpdates(_settings.AutomaticUpdates);
     }
 
+    /// <summary>
+    /// Passes the saved update preference to the menu commands.
+    /// </summary>
     internal void SetAutomaticUpdates(bool enabled) => _commands?.SetAutomaticUpdates(enabled);
 
+    /// <summary>
+    /// Stops wallpaper work and runs any pending maintenance action before shutdown.
+    /// </summary>
     internal async Task ExitAsync(Action? prepareExit = null)
     {
         if (_wallpaperRefreshTimer is not { IsEnabled: true } timer || _mainViewModel is not { } viewModel)
@@ -149,12 +161,18 @@ public partial class App : Application
         }
     }
 
+    /// <summary>
+    /// Marks the application for shutdown unless Windows session termination was canceled.
+    /// </summary>
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         base.OnSessionEnding(e);
         _isShuttingDown = !e.Cancel;
     }
 
+    /// <summary>
+    /// Releases tray and application resources as WPF exits.
+    /// </summary>
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
@@ -167,6 +185,9 @@ public partial class App : Application
         base.OnExit(e);
     }
 
+    /// <summary>
+    /// Hides the gallery and explains how to restore it on the first dismissal.
+    /// </summary>
     internal void HideGallery()
     {
         if (MainWindow is not { IsVisible: true } window)
@@ -201,6 +222,9 @@ public partial class App : Application
             ? $"{trayHint} You can also open it from Start." : trayHint, warning: false);
     }
 
+    /// <summary>
+    /// Opens or activates Settings and optionally focuses the photo folder.
+    /// </summary>
     internal void ShowWallpaperSetup(bool focusFolder = false)
     {
         if (_wallpaperRefreshTimer is not { IsEnabled: true })
@@ -224,11 +248,17 @@ public partial class App : Application
         }
     }
 
+    /// <summary>
+    /// Asks the Windows shell to open the specified target.
+    /// </summary>
     private static void OpenShellTarget(string target)
     {
         using var process = Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
     }
 
+    /// <summary>
+    /// Restores and activates the requested window.
+    /// </summary>
     internal void ShowWindow(Window window)
     {
         if (window.WindowState == WindowState.Minimized)
@@ -242,6 +272,9 @@ public partial class App : Application
         _logger.LogDebug("Showed {WindowType}.", window.GetType().Name);
     }
 
+    /// <summary>
+    /// Brings windows back into reach after a display change.
+    /// </summary>
     private void DisplaySettingsChanged(object? sender, EventArgs e)
     {
         _ = Dispatcher.InvokeAsync(() =>
@@ -256,6 +289,9 @@ public partial class App : Application
         });
     }
 
+    /// <summary>
+    /// Opens the configured photo folder in Explorer.
+    /// </summary>
     internal void OpenWallpapersFolder()
     {
         var path = _settings.BasePath;

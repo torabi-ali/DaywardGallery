@@ -5,6 +5,9 @@ namespace DaywardGallery.Tests.Presentation;
 [TestClass]
 public class NotificationServiceTests
 {
+    /// <summary>
+    /// Checks that each message uses the current gallery state and retains its warning flag.
+    /// </summary>
     [TestMethod]
     public void ShowChecksGalleryStateForEachMessageAndPreservesWarnings()
     {
@@ -23,6 +26,9 @@ public class NotificationServiceTests
         CollectionAssert.AreEqual(new[] { ("Update failed.", true), ("Update ready.", false) }, windows);
     }
 
+    /// <summary>
+    /// Verifies that an active gallery receives no duplicate background notification.
+    /// </summary>
     [TestMethod]
     public void BackgroundRefreshDoesNotDuplicateGalleryFeedback()
     {

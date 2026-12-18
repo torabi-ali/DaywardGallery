@@ -5,6 +5,9 @@ namespace DaywardGallery.Tests.Infrastructure.Windows;
 [TestClass]
 public class GalleryActivationTests
 {
+    /// <summary>
+    /// Verifies that activation requests succeed only while the gallery listener is running.
+    /// </summary>
     [TestMethod]
     public async Task RequestsReachTheRunningGalleryAndStopAfterExit()
     {

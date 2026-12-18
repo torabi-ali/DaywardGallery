@@ -9,9 +9,15 @@ public class WindowsInstallationTests
     private string Installed => _workspace.GetPath("DaywardGallery.exe");
     private string Previous => _workspace.GetPath("DaywardGallery.previous");
 
+    /// <summary>
+    /// Removes temporary installation files after each test.
+    /// </summary>
     [TestCleanup]
     public void DeleteTemporaryDirectory() => _workspace.Dispose();
 
+    /// <summary>
+    /// Checks that a source build uses its environment without installing a copy.
+    /// </summary>
     [TestMethod]
     public void SourceBuildUsesTheCurrentEnvironmentWithoutInstalling()
     {
@@ -34,6 +40,9 @@ public class WindowsInstallationTests
         Assert.AreEqual(Path.Combine(expected, "DaywardGallery.db"), WindowsInstallation.DatabasePath);
     }
 
+    /// <summary>
+    /// Verifies that each profile allows one instance and releases its lock on exit.
+    /// </summary>
     [TestMethod]
     public void InstanceLockAllowsOneAppInEachProfileAndCanBeReopened()
     {
@@ -55,6 +64,9 @@ public class WindowsInstallationTests
         Assert.IsNotNull(reopened);
     }
 
+    /// <summary>
+    /// Checks that startup can wait for an installer to release the profile lock.
+    /// </summary>
     [TestMethod]
     public async Task StartingAppCanWaitForInstallerToReleaseTheLock()
     {
@@ -70,6 +82,9 @@ public class WindowsInstallationTests
         Assert.IsNotNull(app);
     }
 
+    /// <summary>
+    /// Verifies that competing launches stay out during the transfer of the startup lock.
+    /// </summary>
     [TestMethod]
     public void StartupHandoffExcludesOtherLaunchesUntilTheChildOwnsTheLock()
     {
@@ -85,6 +100,9 @@ public class WindowsInstallationTests
         Assert.IsNull(WindowsInstallation.TryAcquireLock(directory));
     }
 
+    /// <summary>
+    /// Checks that unregistration runs while the installed executable is still available.
+    /// </summary>
     [TestMethod]
     public void UninstallKeepsTheExecutableUntilRegistrationIsRemoved()
     {
@@ -99,6 +117,9 @@ public class WindowsInstallationTests
         Assert.IsFalse(File.Exists(marker));
     }
 
+    /// <summary>
+    /// Verifies that failed removal restores registration and permits a second attempt.
+    /// </summary>
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
@@ -126,12 +147,18 @@ public class WindowsInstallationTests
         Assert.IsFalse(File.Exists(Installed));
     }
 
+    /// <summary>
+    /// Checks that an expired handoff prevents a delayed uninstall.
+    /// </summary>
     [TestMethod]
     public void LateUninstallHelperAbandonsExpiredRequest()
     {
         Assert.IsFalse(WindowsInstallation.ConfirmHandoff(Guid.NewGuid().ToString("N")));
     }
 
+    /// <summary>
+    /// Verifies that the helper waits for parent approval before removing files.
+    /// </summary>
     [TestMethod]
     public async Task UninstallHelperWaitsForParentConfirmation()
     {
@@ -152,6 +179,9 @@ public class WindowsInstallationTests
         Assert.IsTrue(await helper.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
+    /// <summary>
+    /// Checks the order of file replacement, Windows registration, and launch.
+    /// </summary>
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -188,6 +218,9 @@ public class WindowsInstallationTests
         }
     }
 
+    /// <summary>
+    /// Verifies that a failed upgrade restores the old file and registration.
+    /// </summary>
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -218,6 +251,9 @@ public class WindowsInstallationTests
         Assert.IsFalse(File.Exists(Previous));
     }
 
+    /// <summary>
+    /// Checks that failed first startup leaves no installed executable or registration.
+    /// </summary>
     [TestMethod]
     public void FailedFirstInstallRemovesExecutableAndRegistration()
     {
@@ -233,6 +269,9 @@ public class WindowsInstallationTests
         Assert.IsFalse(File.Exists(Previous));
     }
 
+    /// <summary>
+    /// Verifies that rollback retries while Windows holds the failed executable.
+    /// </summary>
     [TestMethod]
     public async Task FailedLaunchRetriesRollbackWhileTheExecutableIsInUse()
     {
@@ -269,6 +308,9 @@ public class WindowsInstallationTests
         }
     }
 
+    /// <summary>
+    /// Checks that a locked installation stays intact until replacement can be retried.
+    /// </summary>
     [TestMethod]
     public void LockedExecutableIsKeptAndReplacementCanBeRetried()
     {

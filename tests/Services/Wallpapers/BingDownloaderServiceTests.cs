@@ -21,6 +21,9 @@ public class BingDownloaderServiceTests
     private ApplicationDbContext _db = null!;
     private string StatePath => _workspace.GetPath("bing-wallpaper.json");
 
+    /// <summary>
+    /// Creates the database used to track Bing downloads and photo credits.
+    /// </summary>
     [TestInitialize]
     public async Task CreateDatabase()
     {
@@ -28,6 +31,9 @@ public class BingDownloaderServiceTests
         await _db.Database.MigrateAsync();
     }
 
+    /// <summary>
+    /// Releases the test database and removes downloaded fixtures.
+    /// </summary>
     [TestCleanup]
     public void DeleteTemporaryDirectory()
     {
@@ -35,6 +41,9 @@ public class BingDownloaderServiceTests
         _workspace.Dispose();
     }
 
+    /// <summary>
+    /// Checks that routine logs summarize Bing checks and reserve individual entries for trace logging.
+    /// </summary>
     [TestMethod]
     public async Task LogsBingChecksAtInformationAndIndividualEntriesOnlyAtTrace()
     {
@@ -60,6 +69,9 @@ public class BingDownloaderServiceTests
         Assert.IsFalse(log.Contains(ImageUrl));
     }
 
+    /// <summary>
+    /// Verifies initial archive backfill and incremental downloads on later checks.
+    /// </summary>
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -134,6 +146,9 @@ public class BingDownloaderServiceTests
         CollectionAssert.AreEqual(photo, File.ReadAllBytes(firstPhoto));
     }
 
+    /// <summary>
+    /// Checks that startup retrieves and indexes wallpapers missed while the app was closed.
+    /// </summary>
     [TestMethod]
     [DataRow(3, false)]
     [DataRow(3, true)]
@@ -198,6 +213,9 @@ public class BingDownloaderServiceTests
         Assert.IsFalse(viewModel.CanRetryRefresh);
     }
 
+    /// <summary>
+    /// Verifies that a failed catch-up date remains eligible for retry after restart.
+    /// </summary>
     [TestMethod]
     public async Task FailedCatchUpRetriesTheMissingDateAcrossRestart()
     {
@@ -240,6 +258,9 @@ public class BingDownloaderServiceTests
         CollectionAssert.AreEqual(photo, File.ReadAllBytes(missing));
     }
 
+    /// <summary>
+    /// Checks that missing or invalid UHD data triggers a standard JPEG download.
+    /// </summary>
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
@@ -265,6 +286,9 @@ public class BingDownloaderServiceTests
         CollectionAssert.AreEqual(photo, File.ReadAllBytes(Directory.GetFiles(folder).Single()));
     }
 
+    /// <summary>
+    /// Verifies that unavailable images are skipped and external image URLs are rejected.
+    /// </summary>
     [TestMethod]
     [DataRow(false, ImageUrl)]
     [DataRow(true, "https://example.test/th?id=external.jpg")]
@@ -285,6 +309,9 @@ public class BingDownloaderServiceTests
         Assert.IsEmpty(Directory.GetFiles(folder));
     }
 
+    /// <summary>
+    /// Checks that cancellation leaves neither a photo nor a completed check record.
+    /// </summary>
     [TestMethod]
     public async Task CancelledDownloadLeavesNoPhotoOrCheckState()
     {
@@ -308,6 +335,9 @@ public class BingDownloaderServiceTests
         Assert.IsFalse(File.Exists(StatePath));
     }
 
+    /// <summary>
+    /// Verifies that the fifteen-minute failure retry interval survives a restart.
+    /// </summary>
     [TestMethod]
     public async Task FailedCheckRetriesAfterFifteenMinutesAcrossRestart()
     {
@@ -354,6 +384,9 @@ public class BingDownloaderServiceTests
         Assert.AreEqual(success, CreateService(handler, clock).LastSuccessfulCheck);
     }
 
+    /// <summary>
+    /// Checks that backfill keeps successful downloads and retries the missing photo.
+    /// </summary>
     [TestMethod]
     public async Task PartialBackfillShowsAvailablePhotosAndRetryDownloadsTheMissingPhoto()
     {
@@ -411,8 +444,6 @@ public class BingDownloaderServiceTests
         Assert.AreEqual(2, archiveChecks);
         Assert.IsTrue(viewModel.CanRetryRefresh);
         await viewModel.RefreshAsync(manual: true);
-        Assert.AreEqual(2, archiveChecks);
-        await viewModel.CheckBingAsync();
 
         Assert.AreEqual(4, archiveChecks);
         Assert.AreEqual(1, savedOlderDownloads);
@@ -422,10 +453,13 @@ public class BingDownloaderServiceTests
         Assert.IsTrue(await db.Images.AnyAsync(image => image.Path == Path.Combine(folder, "Bing-20261206.jpg")));
         CollectionAssert.AreEqual(photo, File.ReadAllBytes(existing));
 
-        await viewModel.CheckBingAsync();
+        await viewModel.RefreshAsync(manual: true);
         Assert.AreEqual(5, archiveChecks);
     }
 
+    /// <summary>
+    /// Verifies that credits stay with the verified image and retain unknown archive fields.
+    /// </summary>
     [TestMethod]
     [DataRow("A winter morning", "A winter morning")]
     [DataRow("Info", "Bing-20261206.jpg")]
@@ -468,6 +502,9 @@ public class BingDownloaderServiceTests
         Assert.IsNull((await restartedLibrary.RefreshAsync(folder, CancellationToken.None)).Single().BingDetails);
     }
 
+    /// <summary>
+    /// Checks that matching older files gain metadata without being replaced.
+    /// </summary>
     [TestMethod]
     public async Task UpgradeEnrichesMatchingArchivePhotosWithoutReplacingExistingFiles()
     {
@@ -526,6 +563,9 @@ public class BingDownloaderServiceTests
         Assert.HasCount(2, Directory.GetFiles(folder));
     }
 
+    /// <summary>
+    /// Verifies that a paused check stays due until a manual request or the pause ends.
+    /// </summary>
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
@@ -551,6 +591,9 @@ public class BingDownloaderServiceTests
         Assert.IsTrue(File.Exists(StatePath));
     }
 
+    /// <summary>
+    /// Checks that pausing between photos preserves completed files and the previous check time.
+    /// </summary>
     [TestMethod]
     public async Task PauseBetweenPhotosPreservesCompletedPhotoAndPreviousCheckUntilResume()
     {
@@ -584,6 +627,9 @@ public class BingDownloaderServiceTests
         Assert.AreNotEqual(previous, File.ReadAllText(StatePath));
     }
 
+    /// <summary>
+    /// Verifies that pausing stops the next page, image, or fallback request.
+    /// </summary>
     [TestMethod]
     [DataRow(false, false)]
     [DataRow(true, false)]
@@ -602,20 +648,32 @@ public class BingDownloaderServiceTests
         Assert.IsFalse(File.Exists(StatePath));
     }
 
+    /// <summary>
+    /// Creates a downloader with controlled HTTP responses, time, market, and pause conditions.
+    /// </summary>
     private BingDownloaderService CreateService(HttpMessageHandler handler, TimeProvider clock,
         Func<bool>? pauseAutomaticDownloads = null) =>
         new(new TestClientFactory(handler), StatePath, NullLogger<BingDownloaderService>.Instance, clock, () => "ja-JP",
             new WallpaperLibrary(_db), pauseAutomaticDownloads ?? (() => false));
 
+    /// <summary>
+    /// Runs a scheduled Bing check against the test folder.
+    /// </summary>
     private static Task<BingDownloadResult> CheckAsync(BingDownloaderService service, string folder) =>
         service.CheckAsync(folder, checkNow: false, CancellationToken.None);
 
+    /// <summary>
+    /// Builds a single-photo archive response with configurable availability and URLs.
+    /// </summary>
     private static HttpResponseMessage Archive(string date, string url = ImageUrl, string? urlBase = "/th?id=OHR.Fixture",
         bool available = true) => new()
         {
             Content = JsonContent.Create(new { images = new[] { new { startdate = date, url, urlbase = urlBase, wp = available } } })
         };
 
+    /// <summary>
+    /// Generates a dated archive page at the requested offset.
+    /// </summary>
     private static HttpResponseMessage ArchivePage(DateOnly publicationDate, int offset, int count) => new()
     {
         Content = JsonContent.Create(new
@@ -628,9 +686,15 @@ public class BingDownloaderServiceTests
         })
     };
 
+    /// <summary>
+    /// Builds archive entries with sample credits and a shared title.
+    /// </summary>
     private static HttpResponseMessage ArchiveWithDetails(params string[] dates) =>
         ArchiveWithTitle("A winter morning", dates);
 
+    /// <summary>
+    /// Generates archive entries with the supplied title and publication dates.
+    /// </summary>
     private static HttpResponseMessage ArchiveWithTitle(string title, params string[] dates) => new()
     {
         Content = JsonContent.Create(new
@@ -650,6 +714,9 @@ public class BingDownloaderServiceTests
         })
     };
 
+    /// <summary>
+    /// Encodes a small solid-color JPEG for photo integrity checks.
+    /// </summary>
     private static byte[] CreateJpeg(byte shade = 0)
     {
         var pixels = new byte[8 * 8 * 3];
@@ -662,14 +729,26 @@ public class BingDownloaderServiceTests
         return output.ToArray();
     }
 
+    /// <summary>
+    /// Provides a controllable clock for scheduling and retry tests.
+    /// </summary>
     private sealed class TestClock(DateTimeOffset now) : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = now;
+        /// <summary>
+        /// Returns the simulated time without consulting the system clock.
+        /// </summary>
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
+    /// <summary>
+    /// Shares a test HTTP handler across Bing clients.
+    /// </summary>
     private sealed class TestClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
+        /// <summary>
+        /// Creates a Bing client that leaves the shared handler available for later requests.
+        /// </summary>
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false)
         {
             BaseAddress = BingDownloaderService.BaseAddress

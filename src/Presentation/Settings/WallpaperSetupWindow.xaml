@@ -90,7 +90,7 @@
                                 <AccessText TextWrapping="Wrap">Automatically _download Bing wallpapers</AccessText>
                             </CheckBox>
                             <TextBlock Style="{StaticResource SectionDescription}"
-                                       Text="The first check can save up to 15 files in this folder." />
+                                       Text="Refresh checks Bing even when automatic downloads are off. Bing receives your Windows market. The first check can save up to 15 files." />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -129,7 +129,7 @@
                         <StackPanel>
                             <TextBlock Text="Startup and updates" Style="{StaticResource SectionHeading}" />
                             <TextBlock x:Name="UpdateHelp"
-                                       Text="Dayward Gallery restarts after installing an update, even when automatic updates are off."
+                                       Text="Update checks contact GitHub. A manual check also installs available updates and restarts the app."
                                        Style="{StaticResource SectionDescription}" />
                             <CheckBox x:Name="StartAtSignIn" Content="Start when I sign _in"
                                       IsChecked="{Binding RunOnStartup, UpdateSourceTrigger=PropertyChanged}" />

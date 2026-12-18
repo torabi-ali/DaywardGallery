@@ -11,6 +11,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DaywardGallery.Services.Wallpapers;
 
+/// <summary>
+/// Connects Bing requests to the local photo index, check history, and scheduling preferences.
+/// </summary>
 internal sealed class BingDownloaderService(IHttpClientFactory clients, string statePath,
     ILogger<BingDownloaderService> logger, TimeProvider clock, Func<string> getMarket, WallpaperLibrary library,
     Func<bool> pauseAutomaticDownloads)
@@ -29,6 +32,9 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
 
     public DateTimeOffset? LastSuccessfulCheck => (_lastCheck ??= ReadState())?.LastSuccessfulCheck;
 
+    /// <summary>
+    /// Serializes Bing checks and respects the retry interval unless an immediate check is requested.
+    /// </summary>
     public async Task<BingDownloadResult> CheckAsync(string folder, bool checkNow, CancellationToken cancellationToken)
     {
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
@@ -93,6 +99,9 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         }
     }
 
+    /// <summary>
+    /// Processes archive pages and combines photo, metadata, pause, and failure results.
+    /// </summary>
     private async Task<(BingDownloadResult Result, DateOnly? LatestDate)> DownloadAsync(string folder, string market,
         DateOnly? previousDate, bool backfillMetadata, bool manual, CancellationToken cancellationToken)
     {
@@ -117,6 +126,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
 
         return (result, latestDate);
 
+        // Records a pause when background requests must stop.
         bool ShouldPause()
         {
             if (manual || !pauseAutomaticDownloads())
@@ -128,6 +138,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             return true;
         }
 
+        // Processes one archive page and indicates whether to stop fetching pages.
         async Task<bool> DownloadPageAsync(int offset)
         {
             if (ShouldPause())
@@ -210,6 +221,9 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         }
     }
 
+    /// <summary>
+    /// Saves a new wallpaper or updates the credits for a matching local photo.
+    /// </summary>
     private async Task<BingDownloadResult> DownloadImageAsync(HttpClient client, string folder, string market,
         BingArchiveImage? image, JsonElement entry, HashSet<DateOnly> dates, bool canDownload,
         Func<bool> shouldPause, CancellationToken cancellationToken)
@@ -307,10 +321,16 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         return result;
     }
 
+    /// <summary>
+    /// Identifies errors that can be reported as a failed download.
+    /// </summary>
     private static bool IsDownloadFailure(Exception ex) => ex is HttpRequestException or IOException
         or InvalidDataException or UnauthorizedAccessException or SecurityException or JsonException
         or OperationCanceledException or SqliteException;
 
+    /// <summary>
+    /// Tries the UHD photo first and falls back to the standard JPEG when needed.
+    /// </summary>
     private async Task<(byte[] Bytes, Uri Url)?> DownloadPhotoAsync(HttpClient client, Uri standard, string? urlBase,
         byte[]? existingHash, Func<bool> shouldPause, CancellationToken cancellationToken)
     {
@@ -344,10 +364,14 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         var standardBytes = await GetJpegAsync(client, standard, cancellationToken);
         return MatchesExisting(standardBytes) ? (standardBytes, standard) : null;
 
+        // Checks the downloaded bytes against the existing photo's hash when available.
         bool MatchesExisting(byte[] bytes) => existingHash is null
             || SHA256.HashData(bytes).AsSpan().SequenceEqual(existingHash);
     }
 
+    /// <summary>
+    /// Downloads the image and checks that the response contains JPEG data.
+    /// </summary>
     private static async Task<byte[]> GetJpegAsync(HttpClient client, Uri uri, CancellationToken cancellationToken)
     {
         var bytes = await client.GetByteArrayAsync(uri, cancellationToken);
@@ -369,10 +393,16 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         return bytes;
     }
 
+    /// <summary>
+    /// Accepts only Bing URLs that match the expected endpoint.
+    /// </summary>
     internal static Uri? GetBingUri(string? path, string expectedPath) =>
         Uri.TryCreate(BaseAddress, path, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort
         && uri.Host == BaseAddress.Host && uri.UserInfo.Length == 0 && uri.AbsolutePath == expectedPath ? uri : null;
 
+    /// <summary>
+    /// Restores check history and fills missing success times from older state files.
+    /// </summary>
     private CheckState? ReadState()
     {
         try
@@ -394,6 +424,9 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         }
     }
 
+    /// <summary>
+    /// Publishes a completed temporary file and returns its modification time in UTC.
+    /// </summary>
     private static async Task<DateTime> WriteFileAsync(string path, byte[] content, bool overwrite,
         CancellationToken cancellationToken, DateTime? lastWriteUtc = null)
     {
@@ -424,8 +457,14 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         }
     }
 
+    /// <summary>
+    /// Records scheduling and archive progress across application restarts.
+    /// </summary>
     private sealed record CheckState(string Folder, DateTimeOffset CheckedAt, bool Failed, bool? ArchiveFilled,
         DateOnly? LatestPublicationDate, string? Market, bool? MetadataBackfilled, DateTimeOffset? LastSuccessfulCheck);
 
+    /// <summary>
+    /// Maps the image entries from a Bing archive response.
+    /// </summary>
     private sealed record BingArchive(JsonElement[]? Images);
 }

@@ -5,6 +5,9 @@ namespace DaywardGallery.Tests.Infrastructure.Windows;
 [TestClass]
 public class TrayIconTests
 {
+    /// <summary>
+    /// Checks that the tray tooltip includes the current application status.
+    /// </summary>
     [TestMethod]
     [DataRow("Scanning the wallpaper folder…")]
     [DataRow("Checking for app updates…")]
@@ -14,6 +17,9 @@ public class TrayIconTests
         Assert.AreEqual($"{WindowsInstallation.DisplayName} · {status}", TrayIcon.Tooltip(status));
     }
 
+    /// <summary>
+    /// Verifies tooltip truncation at the Windows character limit.
+    /// </summary>
     [TestMethod]
     [DataRow(127)]
     [DataRow(128)]
@@ -29,6 +35,9 @@ public class TrayIconTests
         Assert.AreEqual(length == 127 ? 'x' : '…', text[^1]);
     }
 
+    /// <summary>
+    /// Checks that a shortened tooltip still explains why downloads paused.
+    /// </summary>
     [TestMethod]
     public void LongTooltipKeepsTheReasonForPausedDownloads()
     {
@@ -40,6 +49,9 @@ public class TrayIconTests
         StringAssert.EndsWith(text, "…");
     }
 
+    /// <summary>
+    /// Verifies which mouse gestures toggle the gallery or open the menu.
+    /// </summary>
     [TestMethod]
     [DataRow(MouseButtons.Left, false, 0, 0)]
     [DataRow(MouseButtons.Left, true, 1, 0)]

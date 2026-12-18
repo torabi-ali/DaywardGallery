@@ -6,6 +6,9 @@ using Windows.UI.Notifications;
 
 namespace DaywardGallery.Infrastructure.Windows;
 
+/// <summary>
+/// Provides Windows toast notifications and logs delivery failures.
+/// </summary>
 internal sealed class WindowsNotifications(ILogger logger) : IDisposable
 {
     internal const string DevelopmentArgument = "--open-dev-gallery";
@@ -21,9 +24,15 @@ internal sealed class WindowsNotifications(ILogger logger) : IDisposable
     private static readonly string IconPath = Path.Combine(WindowsInstallation.DataDirectory, AppId + ".notification.png");
     private ToastNotifier? _notifier;
 
+    /// <summary>
+    /// Derives a stable notification identity for a development data folder.
+    /// </summary>
     internal static string DevelopmentAppId(string dataDirectory) =>
         $"DaywardGallery.Dev.{GalleryActivation.ProfileId(dataDirectory)[..16]}";
 
+    /// <summary>
+    /// Attempts to display a toast and reports whether a fallback is needed.
+    /// </summary>
     public bool TryShow(string message)
     {
         try
@@ -43,12 +52,18 @@ internal sealed class WindowsNotifications(ILogger logger) : IDisposable
         }
     }
 
+    /// <summary>
+    /// Encodes the message as toast text with a fixed gallery activation target.
+    /// </summary>
     internal static string BuildXml(string message) =>
         new XElement("toast", new XAttribute("activationType", "protocol"),
             new XAttribute("launch", $"{Protocol}:open"),
             new XElement("visual", new XElement("binding", new XAttribute("template", "ToastGeneric"),
                 new XElement("text", message)))).ToString(SaveOptions.DisableFormatting);
 
+    /// <summary>
+    /// Registers the notification identity, icon, and activation protocol for the current user.
+    /// </summary>
     private static ToastNotifier Register()
     {
         using var identity = Registry.CurrentUser.CreateSubKey(IdentityKey);
@@ -81,6 +96,9 @@ internal sealed class WindowsNotifications(ILogger logger) : IDisposable
         return ToastNotificationManager.CreateToastNotifier(AppId);
     }
 
+    /// <summary>
+    /// Removes temporary notification registration for source builds.
+    /// </summary>
     public void Dispose()
     {
         if (!StartupExtensions.IsSingleFile)
@@ -89,6 +107,9 @@ internal sealed class WindowsNotifications(ILogger logger) : IDisposable
         }
     }
 
+    /// <summary>
+    /// Removes notification entries owned by this application.
+    /// </summary>
     internal static void Unregister()
     {
         try

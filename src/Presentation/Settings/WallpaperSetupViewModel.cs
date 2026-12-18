@@ -72,6 +72,9 @@ public class WallpaperSetupViewModel : BaseViewModel
 
     internal event Action? CloseRequested;
 
+    /// <summary>
+    /// Creates an editable copy of the preferences and connects the Settings commands.
+    /// </summary>
     internal WallpaperSetupViewModel(ISettingService settingService, ApplicationSettings savedSettings,
         ILogger<WallpaperSetupViewModel> logger, Action<ApplicationSettings> applyStartup, Action<string> copyPath,
         Action<string> openShellTarget, Action? gallerySettingsChanged = null, Action<bool>? updatesChanged = null)
@@ -98,6 +101,9 @@ public class WallpaperSetupViewModel : BaseViewModel
         CancelCommand = new(() => CloseRequested?.Invoke());
     }
 
+    /// <summary>
+    /// Updates a draft option and refreshes the state of the editing commands.
+    /// </summary>
     private void SetPreference(ref bool preference, bool value, string property)
     {
         if (preference != value)
@@ -112,6 +118,9 @@ public class WallpaperSetupViewModel : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Checks whether the draft contains a nonblank folder path.
+    /// </summary>
     private bool HasFolder() => !string.IsNullOrWhiteSpace(FolderSetting);
 
     internal string FolderSetting
@@ -155,16 +164,25 @@ public class WallpaperSetupViewModel : BaseViewModel
 
     internal bool HasChanges => DiffersFrom(_savedSettings);
 
+    /// <summary>
+    /// Compares the editable preferences with a saved or default settings snapshot.
+    /// </summary>
     private bool DiffersFrom(ApplicationSettings settings) =>
         FolderSetting != settings.BasePath || RunOnStartup != settings.RunOnStartup
         || AutomaticUpdates != settings.AutomaticUpdates || AutomaticBingDownloads != settings.AutomaticBingDownloads;
 
+    /// <summary>
+    /// Reports a folder picker error without changing the draft.
+    /// </summary>
     internal void ReportFolderPickerFailure(Exception ex)
     {
         _logger.LogWarning(ex, "Could not open the wallpaper folder picker. {FailureReason}", ex.Message);
         ShowFeedback(folderError: "Could not open the folder picker. Enter the folder path directly.");
     }
 
+    /// <summary>
+    /// Applies a folder selection and clears any previous browsing error.
+    /// </summary>
     internal void SelectBrowsedFolder(string path)
     {
         if (WallpaperFolder == path)
@@ -177,6 +195,9 @@ public class WallpaperSetupViewModel : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Restores the visible preferences to their defaults without saving.
+    /// </summary>
     private void ResetToDefaults()
     {
         WallpaperFolder = _defaults.BasePath;
@@ -186,6 +207,9 @@ public class WallpaperSetupViewModel : BaseViewModel
         ShowFeedback(HasChanges ? ResetMessage : _startupNeedsRetry ? StartupRetryMessage : null);
     }
 
+    /// <summary>
+    /// Validates and saves the draft before applying changes and closing Settings.
+    /// </summary>
     private void Save()
     {
         // A disconnected photo drive must not prevent changes to app preferences.
@@ -197,6 +221,9 @@ public class WallpaperSetupViewModel : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Opens the draft directory in Explorer without saving it.
+    /// </summary>
     private void OpenFolder()
     {
         if (GetFolderPath(create: false) is not { } path)
@@ -222,6 +249,9 @@ public class WallpaperSetupViewModel : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Copies the expanded folder path without creating the directory.
+    /// </summary>
     private void CopyPath()
     {
         if (GetFolderPath(create: false) is not { } folderPath)
@@ -241,6 +271,9 @@ public class WallpaperSetupViewModel : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Opens the Windows desktop background settings.
+    /// </summary>
     private void OpenBackgroundSettings()
     {
         string? status = null;
@@ -261,6 +294,9 @@ public class WallpaperSetupViewModel : BaseViewModel
         ShowFeedback(status, FolderError);
     }
 
+    /// <summary>
+    /// Validates the draft path and optionally creates the destination folder.
+    /// </summary>
     private string? GetFolderPath(bool create)
     {
         if (!HasFolder())
@@ -299,6 +335,9 @@ public class WallpaperSetupViewModel : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Persists the preferences and reports any startup change that needs a retry.
+    /// </summary>
     private bool TrySave(string folderPath)
     {
         if (HasChanges)
@@ -361,6 +400,9 @@ public class WallpaperSetupViewModel : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Updates general settings feedback and folder validation messages.
+    /// </summary>
     private void ShowFeedback(string? status = null, string? folderError = null)
     {
         FolderError = folderError;

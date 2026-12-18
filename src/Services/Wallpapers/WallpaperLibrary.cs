@@ -3,6 +3,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DaywardGallery.Services.Wallpapers;
 
+/// <summary>
+/// Uses the application database to index local photos and store Bing metadata.
+/// </summary>
 public sealed class WallpaperLibrary(ApplicationDbContext dbContext, ILogger<WallpaperLibrary>? logger = null)
 {
     private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -10,6 +13,9 @@ public sealed class WallpaperLibrary(ApplicationDbContext dbContext, ILogger<Wal
         ".jpg", ".jpeg", ".png", ".bmp"
     };
 
+    /// <summary>
+    /// Returns indexed photos directly in the folder without scanning the disk.
+    /// </summary>
     internal async Task<List<ImageInfo>> ReadCachedAsync(string folder, CancellationToken cancellationToken)
     {
         var fullFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
@@ -33,6 +39,9 @@ public sealed class WallpaperLibrary(ApplicationDbContext dbContext, ILogger<Wal
         return OrderImages(images);
     }
 
+    /// <summary>
+    /// Reconciles the folder's photos with the index and saves only changed entries.
+    /// </summary>
     internal async Task<List<ImageInfo>> RefreshAsync(string folder, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -87,9 +96,15 @@ public sealed class WallpaperLibrary(ApplicationDbContext dbContext, ILogger<Wal
         return OrderImages(current);
     }
 
+    /// <summary>
+    /// Looks up stored Bing metadata by photo path without tracking it.
+    /// </summary>
     internal Task<BingPhotoMetadata?> ReadBingMetadataAsync(string path, CancellationToken cancellationToken) =>
         dbContext.BingPhotoMetadata.AsNoTracking().SingleOrDefaultAsync(photo => photo.Path == path, cancellationToken);
 
+    /// <summary>
+    /// Inserts or updates the Bing metadata for a photo.
+    /// </summary>
     internal async Task SaveBingMetadataAsync(BingPhotoMetadata photo, CancellationToken cancellationToken)
     {
         try
@@ -112,14 +127,23 @@ public sealed class WallpaperLibrary(ApplicationDbContext dbContext, ILogger<Wal
         }
     }
 
+    /// <summary>
+    /// Builds a folder prefix ending in a directory separator for path queries.
+    /// </summary>
     private static string FolderPrefix(string folder) =>
         Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar;
 
+    /// <summary>
+    /// Indexes matching Bing metadata by file path for the folder scan.
+    /// </summary>
     private Task<Dictionary<string, BingPhotoMetadata>> ReadFolderMetadataAsync(string prefix,
         CancellationToken cancellationToken) =>
         dbContext.BingPhotoMetadata.AsNoTracking().Where(photo => photo.Path.StartsWith(prefix))
             .ToDictionaryAsync(photo => photo.Path, StringComparer.Ordinal, cancellationToken);
 
+    /// <summary>
+    /// Attaches Bing details only when the file still matches the recorded photo.
+    /// </summary>
     private static void ApplyBingDetails(ImageInfo image, BingPhotoMetadata photo, FileInfo file)
     {
         if (file.Exists && file.LastWriteTimeUtc == photo.ModifiedUtc && file.Length == photo.FileLength)
@@ -128,6 +152,9 @@ public sealed class WallpaperLibrary(ApplicationDbContext dbContext, ILogger<Wal
         }
     }
 
+    /// <summary>
+    /// Sorts photos by newest modification time and breaks ties by path.
+    /// </summary>
     private static List<ImageInfo> OrderImages(IEnumerable<ImageInfo> images) =>
         images.OrderByDescending(image => image.ModifiedUtc)
             .ThenBy(image => image.Path, StringComparer.OrdinalIgnoreCase)

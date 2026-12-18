@@ -18,12 +18,14 @@
 
 <p align="center">
   <strong><a href="https://github.com/torabi-ali/DaywardGallery/releases/latest">Download for Windows x64</a></strong>
-  &nbsp; · &nbsp; <a href="docs/release-notes/1.4.1.md">What’s new in 1.4.1</a>
+  &nbsp; · &nbsp; <a href="https://github.com/torabi-ali/DaywardGallery/releases/latest">What’s new in the latest release</a>
   &nbsp; · &nbsp; <a href="docs/development.md">Developer guide</a>
   &nbsp; · &nbsp; <a href="https://github.com/torabi-ali/DaywardGallery/issues">Report an issue</a>
 </p>
 
 ## Get started
+
+This guide describes the current code. Some features may differ from the [latest release][download].
 
 1. **Install the app.** Download **DaywardGallery.exe** from **Assets** in the [latest release][download].
    Run it and confirm installation for your Windows account. The installer includes .NET.
@@ -31,10 +33,8 @@
 2. **Choose a folder.** Keep `Pictures\DaywardGallery` or open **Settings** using the gear icon.
    Select **Browse…** or paste a full path into **Wallpaper folder**, then select **Save**.
    You can keep the quotes that File Explorer adds with **Copy as path**.
-3. **Set your wallpaper.** Select a photo. Leave the wallpaper position at **Keep current**
-   to use the Windows position, or choose **Center**, **Tile**, **Stretch**, **Fit**, **Fill**
-   or **Span**. **Fit** shows the whole photo. **Fill** can crop it. Preview zoom has no
-   effect on the desktop. Choose **Set as wallpaper** or press
+3. **Set your wallpaper.** Select a photo. The app keeps the current Windows wallpaper
+   position. Choose **Set as wallpaper** or press
    <kbd>Alt</kbd> + <kbd>S</kbd> once the preview loads. If the photo cannot load, use
    **Show in folder** to find and replace it, then choose **Retry preview**.
 
@@ -61,13 +61,17 @@ The gallery lists **JPEG, PNG, and BMP** files directly in your selected folder,
 Switching folders leaves your photos in place. The count beside **Wallpapers** includes every
 supported file, even while the list is loading. When you filter or search, it counts all matches.
 
-Choose **All**, **Bing** or **Local** under **Source**. **Bing** shows photos with verified
+Select the magnifying glass in the search field to choose **All**, **Bing** or **Local**.
+The icon changes to a filter when you select Bing or Local. **Bing** shows photos with verified
 Bing details. **Local** includes all other photos, even files with a Bing filename.
 
 Press **Ctrl+F** and type part of a filename or Bing title. Search ignores case and includes
-photos you have not scrolled to yet. Choose **Clear** to return to the photo you selected
+photos you have not scrolled to yet. Select **×** (Clear search) to return to the photo you selected
 before the search if it still matches the selected source. Changing folders resets both filters.
 
+The gallery shows the Bing publication date when available. Otherwise, it shows the file’s
+local modification date. The list uses **Today** and **Yesterday** for recent photos.
+The preview shows the full date.
 Scroll or use the arrow keys to see more photos. To jump to a loaded photo, focus the list and
 type the first few letters of its displayed name. Use the Bing title when shown, otherwise the filename.
 
@@ -77,34 +81,25 @@ Thumbnails appear immediately after loading.
 In a small window, choose **Show list** to select a wallpaper or access Settings. Choose
 **Show photo** to see the preview, credits and photo actions.
 
-Press **Alt+X**, double-click the preview, or tab to **Expand photo** and press Enter. The whole photo
-fits inside the gallery window. Choose **Previous** or **Next** to browse the current
-search and source results. At **Fit**, you can also press Left or Right. Each new photo
-opens at **Fit**. Use **+** and **−**, or hold **Ctrl** and turn the mouse wheel over
-the photo. The zoom level ranges from **1× Fit** to **8× Fit**.
-Drag the photo or use the arrow keys while a viewer button
-has focus to see areas outside the window. Select **Fit** to see the whole photo again.
+The preview fills its frame without stretching the photo. The edges may be cropped
+in the preview. The original file stays unchanged.
 Choose **Set as wallpaper** or press **Alt+S** to apply the selected photo with the
-gallery's wallpaper position. Zoom does not affect the desktop.
-Select **Back**, press **Escape** or double-click the photo at **Fit** to return to the gallery.
-If a refresh adds photos or updates credits, the expanded photo keeps its zoom and position.
-If the selected file disappears, the gallery returns to the list.
+current Windows wallpaper position.
 
 | Shortcut | Action |
 | :--- | :--- |
 | <kbd>Alt</kbd> + <kbd>S</kbd> | Set the selected photo as wallpaper |
 | <kbd>Alt</kbd> + <kbd>D</kbd> | Show the file in File Explorer |
 | <kbd>Alt</kbd> + <kbd>P</kbd> | Open **Photo source** when available |
-| <kbd>F5</kbd> or <kbd>Alt</kbd> + <kbd>R</kbd> | Refresh the folder without checking Bing |
+| <kbd>F5</kbd> or <kbd>Alt</kbd> + <kbd>R</kbd> | Scan the folder and check Bing once |
 | <kbd>Alt</kbd> + <kbd>E</kbd> | Open **Settings** |
 
 <details>
 <summary><strong>Refresh status, missing photos, and unavailable folders</strong></summary>
 
 The app scans the folder every five minutes unless Windows Energy Saver is on.
-Select **Refresh folder** in the gallery or tray to scan local files. Select **Status** (the
-information icon next to **Settings**) to see the current activity, last folder scan and last
-successful Bing check. You can also point to **Refresh folder** or **Check Bing now**.
+Select **Refresh** in the gallery or tray to scan local files and check Bing. Point to **Refresh**
+to see the current activity, last folder scan and last successful Bing check.
 
 - If you delete the selected file, the next refresh selects the photo at the same position or
   the last remaining photo.
@@ -112,7 +107,7 @@ successful Bing check. You can also point to **Refresh folder** or **Check Bing 
   The gallery skips subfolders.
   You can also select **Choose folder…**.
 - If a refresh fails while photos are visible, the warning stays below the gallery until
-  the next check, even when a photo is expanded.
+  the next check.
 - If a drive is slow, you can still select another photo. **Browse…** can take longer to open
   while Windows checks the folder. If you edit the path during the check, select **Browse…** again.
 - If the folder is unavailable, reconnect it and choose **Retry folder scan**, or select **Choose folder…**.
@@ -128,41 +123,56 @@ opens its windows on an available screen.
 
 </details>
 
+## Privacy
+
+Dayward Gallery indexes photos on your computer. It does not upload your photos, folder
+paths or search terms. If you choose a shared or cloud-synced folder, its sharing rules apply.
+The local database and logs can contain file paths. Review them before sharing.
+
+Bing receives a market code based on your Windows region and language. The installed app
+checks GitHub for updates. Both services can see your IP address and app version.
+The app's download and update clients do not store or send cookies.
+
+To stop background requests, clear **Automatically download Bing wallpapers** and
+**Automatically update Dayward Gallery** in **Settings**, then select **Save**.
+**Refresh** still contacts Bing. A manual update check contacts GitHub.
+Links you open in your browser use its privacy settings.
+
 ## Daily Bing wallpapers
 
-For a local-only gallery, clear **Automatically download Bing wallpapers** in **Settings**
-and save. The gallery keeps existing photos and credits. **Refresh folder** and **Retry folder scan** scan only the
-folder. Select **Check Bing now** in the gallery or tray for a one-time check. This leaves automatic
-downloads off and does not change app updates.
+To stop automatic downloads, clear **Automatically download Bing wallpapers** in **Settings**
+and save. Scheduled scans still find local photos. **Refresh** in the gallery or tray checks
+Bing once, even with automatic downloads off. **Retry folder scan** scans only local files.
+This setting does not affect existing photos, credits or app updates.
 
 The first check downloads up to **15 wallpapers** into your selected folder. After that, the app
 checks every **12 hours**, even with the gallery hidden. At startup, it catches up on missed days
 while Bing still offers those images.
 
 Automatic Bing downloads pause on metered connections and while Windows Energy Saver is on.
-They also wait while Windows determines the connection cost. A request already in progress can
-finish. The gallery shows the pause reason even if the folder is empty. The next scheduled
-scan resumes downloads when restrictions clear.
+They also wait when Windows reports no network or the connection cost is unknown or pending.
+A request in progress can finish. The gallery shows a pause notice even if the folder is empty.
+The next scheduled scan resumes downloads when restrictions clear.
 
-On a metered connection, **Check Bing now** scans the folder first. Choose **Check Bing**
+On a metered connection, **Refresh** scans the folder first. Choose **Check Bing**
 to download wallpapers using metered data. Press Enter for **Refresh folder only** or
-close the prompt to skip Bing. If a scan is already running, refresh reports its result
-and keeps its download restrictions.
+close the prompt to skip Bing. **Refresh** is disabled while a scan runs.
 
 With automatic downloads on, the app retries failed checks in about 15 minutes.
-After a Bing error, select **Retry Bing** if automatic downloads are on. Otherwise, select **Check Bing now**.
+After a Bing error, select **Retry Bing** if automatic downloads are on. Otherwise, select **Refresh**.
 The result tells you whether Bing had new wallpapers. A failed check keeps the previous
 successful check time, even after a restart.
 
 <details>
 <summary><strong>Photo credits, source links, and offline details</strong></summary>
 
-Select a photo to see its date and any title, caption, credit, and publication date from Bing.
-When the preview loads, the gallery also shows the width and height in pixels and the file size.
+Select a photo to see its date and any title, caption and credit from Bing.
+The pixel dimensions and file size appear to the right of the action buttons when space allows.
+You can also hover over the preview to see them.
 If the title is missing or reads `Info`, the gallery uses the dated filename.
 
-- Open **Photo source** to browse the available Bing links. In a narrow preview, select
-  **More** (…) or press **Alt+P**. Press **Esc** to return to the button.
+- Select the arrow beside the photo title or press **Alt+P** to open **Photo source**
+  and browse the available Bing links. Press **Esc** to return to the button.
 - Choose **Copy copyright text** to copy the caption and credit as plain text.
 
 Saved details stay available offline. The app can fill in details for older downloads while
@@ -179,7 +189,6 @@ the next scan, even after you turn off Energy Saver or switch networks.
 **Double-click** the tray icon to hide or restore the gallery. **Right-click** to open the menu.
 A single left-click has no effect. The title bar **X** and **Hide to tray** keep the app running.
 
-- Point to the icon to check the refresh status.
 - Choose **More > Open wallpaper folder** to browse your files.
 - Choose **Exit** to stop the app. If you have unsaved edits, choose **Return to Settings**
   or press **Esc** to keep editing. Choose **Discard and exit** to quit without saving.
@@ -219,7 +228,7 @@ restart waits until you close Settings. A hidden or minimized gallery restarts i
 A message shows the new version.
 
 - To turn off automatic updates, clear **Automatically update Dayward Gallery** and select **Save**.
-- To check now or retry, choose **Check for and install updates** in Settings or under **More** in the tray menu.
+- To check now or retry, choose **Check for and install updates** in Settings.
   **A manual check installs any available update and restarts the app.**
 
 </details>

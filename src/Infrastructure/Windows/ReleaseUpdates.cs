@@ -6,11 +6,17 @@ using System.Text.Json.Serialization;
 
 namespace DaywardGallery.Infrastructure.Windows;
 
+/// <summary>
+/// Uses the supplied HTTP client for GitHub release checks and downloads.
+/// </summary>
 internal sealed class ReleaseUpdates(HttpClient client)
 {
     private const string Repository = "torabi-ali/DaywardGallery";
     private const string AssetName = "DaywardGallery.exe";
 
+    /// <summary>
+    /// Finds the latest release and identifies a usable executable newer than the running version.
+    /// </summary>
     public async Task<ReleaseCheck> CheckAsync(Version currentVersion, CancellationToken cancellationToken = default)
     {
         var url = $"https://api.github.com/repos/{Repository}/releases/latest";
@@ -54,6 +60,9 @@ internal sealed class ReleaseUpdates(HttpClient client)
         return new(version, update);
     }
 
+    /// <summary>
+    /// Stages the verified executable and publishes its manifest last.
+    /// </summary>
     public async Task DownloadAsync(ReleaseUpdate update, string destination,
         CancellationToken cancellationToken = default)
     {
@@ -105,6 +114,9 @@ internal sealed class ReleaseUpdates(HttpClient client)
         }
     }
 
+    /// <summary>
+    /// Reads the staged manifest and checks that it describes a valid upgrade.
+    /// </summary>
     internal static ReleaseUpdate ReadStagedUpdate(string path, Version currentVersion)
     {
         using var manifest = File.OpenRead(path + ".json");
@@ -117,6 +129,9 @@ internal sealed class ReleaseUpdates(HttpClient client)
         return update;
     }
 
+    /// <summary>
+    /// Confirms that the staged manifest and executable still match the expected update.
+    /// </summary>
     internal static async Task VerifyForRestartAsync(string path, Version currentVersion, ReleaseUpdate expected)
     {
         var saved = ReadStagedUpdate(path, currentVersion);
@@ -128,6 +143,9 @@ internal sealed class ReleaseUpdates(HttpClient client)
         await VerifyStagedUpdateAsync(path, expected).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Checks the staged executable against its release metadata.
+    /// </summary>
     public static async Task VerifyStagedUpdateAsync(string path, ReleaseUpdate update)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
@@ -136,6 +154,9 @@ internal sealed class ReleaseUpdates(HttpClient client)
         VerifyVersion(path, update.Version);
     }
 
+    /// <summary>
+    /// Compares the downloaded length and SHA-256 digest with the release asset.
+    /// </summary>
     private static async Task VerifyContentsAsync(FileStream file, ReleaseUpdate update, CancellationToken cancellationToken)
     {
         if (file.Length != update.Size || !CryptographicOperations.FixedTimeEquals(
@@ -145,6 +166,9 @@ internal sealed class ReleaseUpdates(HttpClient client)
         }
     }
 
+    /// <summary>
+    /// Checks that the executable's file version matches the release version.
+    /// </summary>
     private static void VerifyVersion(string path, Version version)
     {
         if (WindowsInstallation.ReadVersion(path) != version)
@@ -153,13 +177,25 @@ internal sealed class ReleaseUpdates(HttpClient client)
         }
     }
 
+    /// <summary>
+    /// Maps the GitHub release tag and its downloadable assets.
+    /// </summary>
     private sealed record Release(
         [property: JsonPropertyName("tag_name")] string? Tag,
         [property: JsonPropertyName("assets")] ReleaseAsset?[]? Assets);
 
+    /// <summary>
+    /// Captures the asset name, byte count, and digest returned by GitHub.
+    /// </summary>
     private sealed record ReleaseAsset(string? Name, long Size, string? Digest);
 }
 
+/// <summary>
+/// Pairs the latest known version with an eligible update when available.
+/// </summary>
 internal sealed record ReleaseCheck(Version? LatestVersion, ReleaseUpdate? Update);
 
+/// <summary>
+/// Describes the version and integrity values expected for an update.
+/// </summary>
 internal sealed record ReleaseUpdate(Version Version, Uri Url, long Size, byte[] Digest);

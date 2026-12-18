@@ -1,8 +1,41 @@
+using System.Net.Http;
+using DaywardGallery.Infrastructure.Windows;
+using DaywardGallery.Services.Wallpapers;
+
 namespace DaywardGallery.Tests.Infrastructure;
 
 [TestClass]
 public class StartupExtensionsTests
 {
+    /// <summary>
+    /// Checks that both clients omit cookies and only the release client follows redirects.
+    /// </summary>
+    [TestMethod]
+    [DataRow(BingDownloaderService.ClientName, false)]
+    [DataRow(nameof(ReleaseUpdates), true)]
+    public void DownloadClientsDisableCookiesAndKeepRedirectPolicy(string clientName, bool allowRedirects)
+    {
+        using var installation = new WindowsInstallation();
+        using var logger = new Serilog.LoggerConfiguration().CreateLogger();
+        using var services = StartupExtensions.CreateServices(installation, logger,
+            StartupExtensions.CreateConfiguration(isDevelopment: false));
+        var factory = services.GetRequiredService<IHttpMessageHandlerFactory>();
+        using var pipeline = factory.CreateHandler(clientName);
+        var handler = pipeline;
+        while (handler is DelegatingHandler { InnerHandler: { } inner })
+        {
+            handler = inner;
+        }
+
+        Assert.IsInstanceOfType<HttpClientHandler>(handler);
+        var client = (HttpClientHandler)handler;
+        Assert.IsFalse(client.UseCookies);
+        Assert.AreEqual(allowRedirects, client.AllowAutoRedirect);
+    }
+
+    /// <summary>
+    /// Verifies that source builds accept supported environment names.
+    /// </summary>
     [TestMethod]
     [DataRow(null, "Production")]
     [DataRow("", "Production")]
@@ -18,6 +51,9 @@ public class StartupExtensionsTests
         StartupExtensions.ValidateEnvironment(name);
     }
 
+    /// <summary>
+    /// Checks that an unknown environment stops source build startup.
+    /// </summary>
     [TestMethod]
     public void SourceBuildRejectsUnsupportedEnvironment()
     {
@@ -26,6 +62,9 @@ public class StartupExtensionsTests
         StringAssert.Contains(error.Message, "DaywardGallery launch profile");
     }
 
+    /// <summary>
+    /// Verifies that packaged builds ignore development environment overrides.
+    /// </summary>
     [TestMethod]
     [DataRow(null)]
     [DataRow("  ")]
@@ -37,6 +76,9 @@ public class StartupExtensionsTests
         Assert.AreEqual("Production", StartupExtensions.ResolveEnvironmentName(true, environment));
     }
 
+    /// <summary>
+    /// Checks that embedded logging settings determine whether files are written.
+    /// </summary>
     [TestMethod]
     [DataRow("Development", true)]
     [DataRow("Production", false)]
@@ -73,6 +115,9 @@ public class StartupExtensionsTests
         StringAssert.Contains(output, "Test failure");
     }
 
+    /// <summary>
+    /// Verifies that log rotation keeps seven recent text files and preserves legacy logs.
+    /// </summary>
     [TestMethod]
     public void KeepsSevenNewestTextLogsAndLeavesLegacyLogsAlone()
     {
@@ -98,6 +143,9 @@ public class StartupExtensionsTests
         Assert.AreEqual("legacy", File.ReadAllText(legacy));
     }
 
+    /// <summary>
+    /// Checks that logging continues when the log directory is inaccessible.
+    /// </summary>
     [TestMethod]
     public void UnavailableLogDirectoryDoesNotStopApplicationLogging()
     {

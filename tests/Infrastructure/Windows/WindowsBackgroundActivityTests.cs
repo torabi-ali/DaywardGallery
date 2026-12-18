@@ -3,6 +3,9 @@ namespace DaywardGallery.Tests.Infrastructure.Windows;
 [TestClass]
 public class WindowsBackgroundActivityTests
 {
+    /// <summary>
+    /// Verifies that automatic requests proceed only for an unrestricted cost result.
+    /// </summary>
     [TestMethod]
     [DataRow(0u, true)]
     [DataRow(1u, false)]
@@ -15,6 +18,9 @@ public class WindowsBackgroundActivityTests
         Assert.AreEqual(defer, WindowsBackgroundActivity.ClassifyNetworkCost(0, cost).Defer);
     }
 
+    /// <summary>
+    /// Checks that pending or unavailable network information delays automatic requests.
+    /// </summary>
     [TestMethod]
     [DataRow(unchecked((int)0x8000000A), true)] // E_PENDING
     [DataRow(unchecked((int)0x800704C6), true)] // ERROR_NO_NETWORK
@@ -24,6 +30,9 @@ public class WindowsBackgroundActivityTests
         Assert.AreEqual((defer, false), WindowsBackgroundActivity.ClassifyNetworkCost(result, 0));
     }
 
+    /// <summary>
+    /// Verifies that only fixed and variable network costs trigger the metered prompt.
+    /// </summary>
     [TestMethod]
     [DataRow(0u, false)]
     [DataRow(1u, false)]

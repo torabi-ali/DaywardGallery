@@ -15,13 +15,22 @@ public partial class WallpaperSetupWindow : Window
     public WallpaperSetupViewModel ViewModel { get; }
     internal bool NeedsAttention => ViewModel.HasChanges || _isPickingFolder;
 
+    /// <summary>
+    /// Waits until Settings closes or the caller cancels the wait.
+    /// </summary>
     internal Task WaitForCloseAsync(CancellationToken cancellationToken) => _closed.Task.WaitAsync(cancellationToken);
 
+    /// <summary>
+    /// Creates the Settings window for the current installation.
+    /// </summary>
     public WallpaperSetupWindow(WallpaperSetupViewModel viewModel)
         : this(viewModel, WindowsInstallation.IsInstalled)
     {
     }
 
+    /// <summary>
+    /// Binds the settings draft and configures controls for the supplied installation state.
+    /// </summary>
     internal WallpaperSetupWindow(WallpaperSetupViewModel viewModel, bool isInstalled)
     {
         ViewModel = viewModel;
@@ -37,6 +46,9 @@ public partial class WallpaperSetupWindow : Window
         }
     }
 
+    /// <summary>
+    /// Focuses the folder editor and selects the entire path.
+    /// </summary>
     internal void FocusFolder()
     {
         FolderPath.Focus();
@@ -45,8 +57,14 @@ public partial class WallpaperSetupWindow : Window
 
     internal Func<string, bool> FolderExists { get; set; } = Directory.Exists;
 
+    /// <summary>
+    /// Starts folder selection from the Browse button.
+    /// </summary>
     private async void BrowseFolder(object sender, RoutedEventArgs e) => await BrowseFolderAsync();
 
+    /// <summary>
+    /// Checks the initial directory and ignores picker work after the window closes.
+    /// </summary>
     internal async Task BrowseFolderAsync()
     {
         if (_isPickingFolder)
@@ -86,6 +104,9 @@ public partial class WallpaperSetupWindow : Window
         }
     }
 
+    /// <summary>
+    /// Focuses the folder editor and announces validation errors.
+    /// </summary>
     private void FolderFeedbackUpdated(object sender, DataTransferEventArgs e)
     {
         if (!string.IsNullOrEmpty(FolderFeedback.Text))
@@ -98,6 +119,9 @@ public partial class WallpaperSetupWindow : Window
         }
     }
 
+    /// <summary>
+    /// Announces the latest settings status.
+    /// </summary>
     private void StatusUpdated(object sender, DataTransferEventArgs e)
     {
         StatusScroll.ScrollToTop();
@@ -114,6 +138,9 @@ public partial class WallpaperSetupWindow : Window
         }
     }
 
+    /// <summary>
+    /// Brings update feedback into view when the update button is visible.
+    /// </summary>
     private void UpdateFeedbackChanged(object sender, DataTransferEventArgs e)
     {
         var status = (TextBlock)sender;
@@ -125,6 +152,9 @@ public partial class WallpaperSetupWindow : Window
         Announce(status);
     }
 
+    /// <summary>
+    /// Signals screen readers after the feedback binding updates.
+    /// </summary>
     private void Announce(TextBlock feedback)
     {
         Dispatcher.InvokeAsync(() =>

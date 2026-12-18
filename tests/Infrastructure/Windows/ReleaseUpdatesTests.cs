@@ -14,9 +14,15 @@ public class ReleaseUpdatesTests
         $"https://github.com/torabi-ali/DaywardGallery/releases/download/v3.0.0/{AssetName}");
     private readonly TestWorkspace _workspace = new();
 
+    /// <summary>
+    /// Removes the test's staged files and release metadata.
+    /// </summary>
     [TestCleanup]
     public void DeleteTemporaryDirectory() => _workspace.Dispose();
 
+    /// <summary>
+    /// Checks that a failed update blocks retries only for the same digest.
+    /// </summary>
     [TestMethod]
     public void HelperFailureBlocksOnlyTheAttemptedDigest()
     {
@@ -33,6 +39,9 @@ public class ReleaseUpdatesTests
         Assert.IsFalse(WindowsInstallation.FailedPreviously(update with { Digest = SHA256.HashData([2]) }, marker));
     }
 
+    /// <summary>
+    /// Verifies that the helper cannot run if its attempt marker cannot be saved.
+    /// </summary>
     [TestMethod]
     public void CannotStartHelperWithoutRecordingTheAttempt()
     {
@@ -41,6 +50,9 @@ public class ReleaseUpdatesTests
             WindowsInstallation.BeginUpdate(update, _workspace.DirectoryPath, _ => Assert.Fail("Helper started.")));
     }
 
+    /// <summary>
+    /// Checks that a newer release supplies the expected version and asset integrity fields.
+    /// </summary>
     [TestMethod]
     [DataRow(AssetName)]
     public async Task CheckReturnsVersionAndVerifiedAssetMetadataForNewerRelease(string name)
@@ -64,6 +76,9 @@ public class ReleaseUpdatesTests
         CollectionAssert.AreEqual(digest, update.Digest);
     }
 
+    /// <summary>
+    /// Verifies that the latest version remains available without an eligible download.
+    /// </summary>
     [TestMethod]
     [DataRow("v2.9.2", AssetName)]
     [DataRow("v2.9.1", AssetName)]
@@ -78,6 +93,9 @@ public class ReleaseUpdatesTests
         Assert.IsNull(check.Update);
     }
 
+    /// <summary>
+    /// Checks that a missing GitHub release is treated as an empty result.
+    /// </summary>
     [TestMethod]
     public async Task CheckReturnsNoUpdateWhenGitHubHasNoRelease()
     {
@@ -89,6 +107,9 @@ public class ReleaseUpdatesTests
         Assert.IsNull(check.Update);
     }
 
+    /// <summary>
+    /// Verifies that unusable release assets cannot trigger a download.
+    /// </summary>
     [TestMethod]
     [DataRow("""{"tag_name":"v3.0.0"}""")]
     [DataRow("""{"tag_name":"v3.0.0","assets":[null,{}]}""")]
@@ -105,6 +126,9 @@ public class ReleaseUpdatesTests
         Assert.IsNull(check.Update);
     }
 
+    /// <summary>
+    /// Checks that unexpected HTTP errors are reported to the update caller.
+    /// </summary>
     [TestMethod]
     public async Task CheckReportsUnexpectedHttpFailure()
     {
@@ -116,6 +140,9 @@ public class ReleaseUpdatesTests
         Assert.AreEqual(HttpStatusCode.BadGateway, error.StatusCode);
     }
 
+    /// <summary>
+    /// Verifies that malformed release data is rejected.
+    /// </summary>
     [TestMethod]
     [DataRow("v3.0.0.1", 1, null, "version tag")]
     [DataRow("v3.0", 1, null, "version tag")]
@@ -132,6 +159,9 @@ public class ReleaseUpdatesTests
         StringAssert.Contains(error.Message, message);
     }
 
+    /// <summary>
+    /// Checks that a matching executable and manifest are staged together.
+    /// </summary>
     [TestMethod]
     public async Task DownloadKeepsAssetWithMatchingSizeDigestAndFileVersion()
     {
@@ -158,6 +188,9 @@ public class ReleaseUpdatesTests
         Assert.IsFalse(File.Exists(destination + ".json.tmp"));
     }
 
+    /// <summary>
+    /// Verifies that restart requires the original manifest even when the file is unchanged.
+    /// </summary>
     [TestMethod]
     [DataRow("digest")]
     [DataRow("size")]
@@ -171,6 +204,7 @@ public class ReleaseUpdatesTests
             SHA256.HashData(bytes));
         var destination = _workspace.GetPath("DaywardGallery.pending");
         File.WriteAllBytes(destination, bytes);
+        // Rechecks the staged files against the update selected before the manifest changed.
         Task Verify() => ReleaseUpdates.VerifyForRestartAsync(destination, new Version(0, 0, 0), update);
         if (change == "missing")
         {
@@ -188,6 +222,9 @@ public class ReleaseUpdatesTests
         await Assert.ThrowsExactlyAsync<InvalidDataException>(Verify);
     }
 
+    /// <summary>
+    /// Checks that a failed retry preserves the previously verified update.
+    /// </summary>
     [TestMethod]
     public async Task InterruptedRetryKeepsAnExistingVerifiedDownload()
     {
@@ -207,6 +244,9 @@ public class ReleaseUpdatesTests
         CollectionAssert.AreEqual(update.Digest, saved.Digest);
     }
 
+    /// <summary>
+    /// Verifies that cancellation leaves no update ready to install.
+    /// </summary>
     [TestMethod]
     public async Task CancelledDownloadLeavesNoCommittedUpdate()
     {
@@ -225,6 +265,9 @@ public class ReleaseUpdatesTests
         Assert.IsFalse(File.Exists(destination + ".download"));
     }
 
+    /// <summary>
+    /// Checks that restart verification detects changes to the downloaded executable.
+    /// </summary>
     [TestMethod]
     public async Task RestartVerificationRejectsAStagedAssetThatChangedAfterDownload()
     {
@@ -244,6 +287,9 @@ public class ReleaseUpdatesTests
         StringAssert.Contains(error.Message, "checksum");
     }
 
+    /// <summary>
+    /// Verifies that a failed integrity check removes the invalid download.
+    /// </summary>
     [TestMethod]
     [DataRow(-1, false, false, "larger")]
     [DataRow(1, false, false, "checksum")]
@@ -266,6 +312,9 @@ public class ReleaseUpdatesTests
         Assert.IsFalse(File.Exists(destination));
     }
 
+    /// <summary>
+    /// Checks that an interrupted transfer can restart without leftover partial data.
+    /// </summary>
     [TestMethod]
     public async Task InterruptedDownloadDeletesPartialAssetAndAllowsRetry()
     {
@@ -291,16 +340,28 @@ public class ReleaseUpdatesTests
         CollectionAssert.AreEqual(bytes, File.ReadAllBytes(destination));
     }
 
+    /// <summary>
+    /// Creates an HTTP client backed by a test response factory.
+    /// </summary>
     private static HttpClient CreateClient(Func<HttpRequestMessage, HttpResponseMessage> respond) =>
         new(new StubHttpMessageHandler(respond));
 
+    /// <summary>
+    /// Builds a GitHub release response with one configurable asset.
+    /// </summary>
     private static HttpResponseMessage ReleaseResponse(string tag, string name, long size, string? digest) => new()
     {
         Content = JsonContent.Create(new { tag_name = tag, assets = new[] { new { name, size, digest } } })
     };
 
+    /// <summary>
+    /// Simulates a download stream that fails after the first byte.
+    /// </summary>
     private sealed class InterruptedStream(byte[] bytes) : MemoryStream(bytes)
     {
+        /// <summary>
+        /// Returns one byte on the first read and an I/O error on subsequent reads.
+        /// </summary>
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
             Position == 0 ? base.ReadAsync(buffer[..1], cancellationToken)
                 : ValueTask.FromException<int>(new IOException("Interrupted."));

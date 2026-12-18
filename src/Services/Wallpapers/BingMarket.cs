@@ -9,12 +9,18 @@ internal static partial class BingMarket
     private static readonly string[] KnownMarkets =
         ["en-US", "pt-BR", "en-CA", "fr-CA", "zh-CN", "fr-FR", "de-DE", "en-IN", "it-IT", "ja-JP", "es-ES", "en-GB"];
 
+    /// <summary>
+    /// Selects a Bing market from the current Windows region and languages.
+    /// </summary>
     internal static string GetWindowsMarket()
     {
         var (country, languages) = WindowsRegionPreferences.Read();
         return ResolveWindowsMarket(country, languages);
     }
 
+    /// <summary>
+    /// Matches language preferences to the country and falls back to a suitable English or known market.
+    /// </summary>
     internal static string ResolveWindowsMarket(string? country, IReadOnlyList<string> languages)
     {
         if (country is not { Length: 2 } || country.Equals("XX", StringComparison.OrdinalIgnoreCase))
@@ -41,6 +47,9 @@ internal static partial class BingMarket
         return markets.FirstOrDefault() ?? (MarketCode().IsMatch(fallback) ? fallback : GlobalMarket);
     }
 
+    /// <summary>
+    /// Matches a lowercase language code followed by a hyphen and an uppercase country code.
+    /// </summary>
     [GeneratedRegex(@"\A[a-z]{2,3}-[A-Z]{2}\z")]
     private static partial Regex MarketCode();
 }

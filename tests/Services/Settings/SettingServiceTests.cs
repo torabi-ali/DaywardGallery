@@ -12,18 +12,33 @@ public class SettingServiceTests
 
     private string SettingsPath => _workspace.GetPath("appsettings.json");
 
+    /// <summary>
+    /// Loads test preferences using the selected environment's embedded configuration.
+    /// </summary>
     private ApplicationSettings LoadSettings(bool isDevelopment = false, Func<bool>? hasStartupRegistration = null) =>
         LoadSettings(StartupExtensions.CreateConfiguration(isDevelopment), hasStartupRegistration);
 
+    /// <summary>
+    /// Loads the test file with supplied defaults and an optional startup registration lookup.
+    /// </summary>
     private ApplicationSettings LoadSettings(IConfiguration configuration, Func<bool>? hasStartupRegistration = null) =>
         new SettingService(SettingsPath, configuration.GetApplicationDefaults(), hasStartupRegistration).Load();
 
+    /// <summary>
+    /// Creates an isolated settings store for the requested environment.
+    /// </summary>
     private SettingService CreateService(bool isDevelopment = false) =>
         new(SettingsPath, StartupExtensions.CreateConfiguration(isDevelopment).GetApplicationDefaults());
 
+    /// <summary>
+    /// Deletes the temporary settings directory after each test.
+    /// </summary>
     [TestCleanup]
     public void DeleteTemporaryDirectory() => _workspace.Dispose();
 
+    /// <summary>
+    /// Verifies that installer edits preserve external changes to unrelated preferences.
+    /// </summary>
     [TestMethod]
     public void InstallerUpdatesOnlyTheStartupChoiceAfterAnExternalEdit()
     {
@@ -43,6 +58,9 @@ public class SettingServiceTests
         Assert.IsTrue(file.RootElement.GetProperty("Other").GetBoolean());
     }
 
+    /// <summary>
+    /// Checks that installation leaves malformed settings available for repair.
+    /// </summary>
     [TestMethod]
     public void InstallerLeavesInvalidSettingsIntact()
     {
@@ -55,6 +73,9 @@ public class SettingServiceTests
         Assert.AreEqual(original, File.ReadAllText(SettingsPath));
     }
 
+    /// <summary>
+    /// Verifies that startup can retry a repaired file and share the resulting settings instance.
+    /// </summary>
     [TestMethod]
     public void StartupRetriesAfterRepairAndSharesTheLoadedSettings()
     {
@@ -74,6 +95,9 @@ public class SettingServiceTests
         Assert.AreEqual(settings, LoadSettings(isDevelopment: true));
     }
 
+    /// <summary>
+    /// Checks that reset retains unknown values and the installed sign-in preference.
+    /// </summary>
     [TestMethod]
     public void ResetPreservesUnknownValuesAndTheInstalledStartupChoice()
     {
@@ -101,6 +125,9 @@ public class SettingServiceTests
         Assert.IsTrue(file.RootElement.GetProperty("Other").GetBoolean());
     }
 
+    /// <summary>
+    /// Verifies that editing input or loaded preferences cannot mutate stored defaults.
+    /// </summary>
     [TestMethod]
     public void ChangesToTheOriginalOrLoadedSettingsDoNotChangeTheDefaults()
     {
@@ -117,6 +144,9 @@ public class SettingServiceTests
         Assert.AreEqual(0, file.RootElement.GetProperty("ApplicationSettings").GetPropertyCount());
     }
 
+    /// <summary>
+    /// Checks that a missing overrides file yields the embedded preferences.
+    /// </summary>
     [TestMethod]
     public void LoadSettingsReturnsEmbeddedDefaultsWhenNoOverridesExist()
     {
@@ -131,6 +161,9 @@ public class SettingServiceTests
         Assert.IsFalse(File.Exists(SettingsPath));
     }
 
+    /// <summary>
+    /// Verifies that Windows registration supplies an unspecified installed sign-in preference.
+    /// </summary>
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
@@ -145,6 +178,9 @@ public class SettingServiceTests
         Assert.AreEqual(4, settings.InitialLoadingImageCount);
     }
 
+    /// <summary>
+    /// Checks that saving a startup choice leaves unrelated settings untouched.
+    /// </summary>
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
@@ -161,6 +197,9 @@ public class SettingServiceTests
         Assert.IsFalse(document.RootElement.GetProperty("ApplicationSettings").TryGetProperty("BasePath", out _));
     }
 
+    /// <summary>
+    /// Verifies that user preferences override development-specific defaults.
+    /// </summary>
     [TestMethod]
     public void DevelopmentUsesSeparateDefaultsAndHonorsUserOverrides()
     {
@@ -179,6 +218,9 @@ public class SettingServiceTests
         Assert.AreEqual(defaults, LoadSettings(isDevelopment: true));
     }
 
+    /// <summary>
+    /// Checks that reload uses fresh development defaults and isolates logging from user edits.
+    /// </summary>
     [TestMethod]
     public void ReloadUsesFreshDevelopmentDefaultsAndKeepsUserChangesOutOfLogging()
     {
@@ -202,6 +244,9 @@ public class SettingServiceTests
         Assert.IsFalse(first.RunOnStartup);
     }
 
+    /// <summary>
+    /// Verifies that saved overrides survive a fresh load.
+    /// </summary>
     [TestMethod]
     public void SaveDataPreservesOverridesAfterReload()
     {
@@ -220,6 +265,9 @@ public class SettingServiceTests
         Assert.AreEqual(overrides, reloaded);
     }
 
+    /// <summary>
+    /// Checks that values of the wrong JSON type are rejected without rewriting the document.
+    /// </summary>
     [TestMethod]
     [DataRow("RunOnStartup", "null")]
     [DataRow("RunOnStartup", "\"False\"")]
@@ -241,6 +289,9 @@ public class SettingServiceTests
         Assert.AreEqual(json, File.ReadAllText(SettingsPath));
     }
 
+    /// <summary>
+    /// Verifies that explicit JSON values take precedence and defaults fill missing keys.
+    /// </summary>
     [TestMethod]
     public void LoadSettingsUsesJsonAndFillsMissingKeys()
     {
@@ -255,6 +306,9 @@ public class SettingServiceTests
         Assert.AreEqual(Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\Wallpapers"), settings.BasePath);
     }
 
+    /// <summary>
+    /// Checks that saving known preferences preserves unfamiliar keys and sections.
+    /// </summary>
     [TestMethod]
     public void SaveDataPreservesUnknownKeysAndSections()
     {
@@ -278,6 +332,9 @@ public class SettingServiceTests
         Assert.AreEqual(settings, LoadSettings());
     }
 
+    /// <summary>
+    /// Verifies that malformed settings block reads and writes until repaired.
+    /// </summary>
     [TestMethod]
     [DataRow("{ \"ApplicationSettings\": ")]
     [DataRow("[]")]
@@ -301,6 +358,9 @@ public class SettingServiceTests
             LoadSettings().BasePath);
     }
 
+    /// <summary>
+    /// Checks that replacement failure preserves the original and cleans up the temporary file.
+    /// </summary>
     [TestMethod]
     public void SaveDataKeepsOriginalAndRemovesTemporaryFileWhenReplacementFails()
     {
@@ -317,6 +377,9 @@ public class SettingServiceTests
         CollectionAssert.AreEqual(new[] { SettingsPath }, Directory.GetFiles(_workspace.DirectoryPath));
     }
 
+    /// <summary>
+    /// Verifies that an empty wallpaper path cannot be saved.
+    /// </summary>
     [TestMethod]
     public void SaveDataRejectsBlankWallpaperPath()
     {
@@ -326,6 +389,9 @@ public class SettingServiceTests
         Assert.IsFalse(File.Exists(SettingsPath));
     }
 
+    /// <summary>
+    /// Checks that a blank wallpaper path is rejected when loading overrides.
+    /// </summary>
     [TestMethod]
     public void LoadSettingsRejectsBlankWallpaperPath()
     {

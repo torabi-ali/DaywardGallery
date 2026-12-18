@@ -43,20 +43,21 @@ internal sealed class WallpaperImage : Image
     }
 
     public int DecodePixelWidth { get; set; }
-    public event EventHandler? PhotoFileChanged;
     public event EventHandler? LoadStateChanged;
 
+    /// <summary>
+    /// Decodes the visible photo in the background and discards stale results.
+    /// </summary>
     public WallpaperImage() => IsVisibleChanged += (_, _) => Reload();
 
+    /// <summary>
+    /// Loads a frozen bitmap and file details without keeping the source file open.
+    /// </summary>
     private void OnPhotoChanged(ImageInfo? previous)
     {
         // A rescan can replace the row or its credits without changing the image file.
-        if (previous is null || Photo is not { } photo
-            || previous.Path != photo.Path || previous.ModifiedUtc != photo.ModifiedUtc)
-        {
-            PhotoFileChanged?.Invoke(this, EventArgs.Empty);
-        }
-        else if (Source is not null)
+        if (Source is not null && previous is not null && Photo is { } photo
+            && previous.Path == photo.Path && previous.ModifiedUtc == photo.ModifiedUtc)
         {
             return;
         }
@@ -64,6 +65,9 @@ internal sealed class WallpaperImage : Image
         Reload();
     }
 
+    /// <summary>
+    /// Formats a byte count in decimal units using the current culture.
+    /// </summary>
     internal async void Reload()
     {
         var request = ++_request;
@@ -110,6 +114,9 @@ internal sealed class WallpaperImage : Image
         }
     }
 
+    /// <summary>
+    /// Labels recent photos as Today or Yesterday and formats older dates for the user's locale.
+    /// </summary>
     internal static (BitmapImage? Bitmap, string? Details) Decode(string path, int width)
     {
         try
@@ -134,6 +141,9 @@ internal sealed class WallpaperImage : Image
         }
     }
 
+    /// <summary>
+    /// Rejects reverse conversion because the date label is display-only.
+    /// </summary>
     internal static string FormatSize(long bytes) => bytes switch
     {
         < 1_000 => $"{bytes} B",

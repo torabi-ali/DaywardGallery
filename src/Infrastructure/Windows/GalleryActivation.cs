@@ -8,12 +8,18 @@ using Microsoft.Win32.SafeHandles;
 
 namespace DaywardGallery.Infrastructure.Windows;
 
+/// <summary>
+/// Uses the named pipe to exchange requests with another gallery process.
+/// </summary>
 internal sealed class GalleryActivation(string pipeName)
 {
     private const byte ShowGallery = 1;
     private const byte RequestUninstall = 2;
     private const PipeOptions Options = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
 
+    /// <summary>
+    /// Scopes activation requests to the current user, session, and data folder.
+    /// </summary>
     public static GalleryActivation ForCurrentProcess()
     {
         using var identity = WindowsIdentity.GetCurrent();
@@ -22,12 +28,18 @@ internal sealed class GalleryActivation(string pipeName)
         return new($"DaywardGallery-{identity.User!.Value}-{process.SessionId}-{profile}");
     }
 
+    /// <summary>
+    /// Derives a stable identifier from the normalized data folder path.
+    /// </summary>
     internal static string ProfileId(string dataDirectory)
     {
         var dataPath = Path.GetFullPath(dataDirectory).ToUpperInvariant();
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(dataPath)));
     }
 
+    /// <summary>
+    /// Tries to ask the running instance to show the gallery or start uninstalling.
+    /// </summary>
     public bool TryRequest(int timeoutMilliseconds, bool uninstall = false)
     {
         using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, Options);
@@ -48,6 +60,9 @@ internal sealed class GalleryActivation(string pipeName)
         }
     }
 
+    /// <summary>
+    /// Dispatches incoming gallery and uninstall requests until cancellation.
+    /// </summary>
     public async Task ListenAsync(Action showGallery, ILogger logger, CancellationToken stopping,
         Action? confirmUninstall = null)
     {
@@ -99,10 +114,16 @@ internal sealed class GalleryActivation(string pipeName)
         }
     }
 
+    /// <summary>
+    /// Gets the process ID of the server connected to the client pipe.
+    /// </summary>
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
 
+    /// <summary>
+    /// Allows the running gallery process to bring its window to the foreground.
+    /// </summary>
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool AllowSetForegroundWindow(uint processId);

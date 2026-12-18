@@ -27,8 +27,7 @@ internal sealed class AppMenuCommands : BaseViewModel
 
     public RelayCommand ToggleGallery { get; }
     public RelayCommand Refresh { get; }
-    public RelayCommand CheckBing => _gallery.CheckBingCommand;
-    public string RefreshDetails => $"{_gallery.RefreshStatus}\n{_gallery.RefreshHistory}";
+    public string RefreshDetails => $"Refresh folder and check Bing\n{_gallery.RefreshStatus}\n{_gallery.RefreshHistory}";
     public RelayCommand OpenFolder { get; }
     public RelayCommand WallpaperSetup { get; }
     private bool GalleryShown => _window.IsVisible && _window.WindowState != WindowState.Minimized;
@@ -57,6 +56,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         _ => UpdateStatus ?? _gallery.RefreshStatus
     };
 
+    /// <summary>
+    /// Connects gallery, settings, update, and exit commands to the application windows.
+    /// </summary>
     public AppMenuCommands(App app, MainWindow window, MainViewModel gallery, WindowsInstallation installation,
         ILogger<AppMenuCommands> logger, Func<ReleaseUpdates> createUpdater, INotificationService notifications)
     {
@@ -91,7 +93,7 @@ internal sealed class AppMenuCommands : BaseViewModel
             {
                 await gallery.RefreshAsync(manual: true);
             }
-        }, () => !_exiting);
+        }, () => !_exiting && !gallery.IsRefreshing);
         OpenFolder = new(app.OpenWallpapersFolder);
         WallpaperSetup = new(() => app.ShowWallpaperSetup(), () => !_exiting);
         window.IsVisibleChanged += (_, _) => RaisePropertyChanged(nameof(GalleryMenuText));
@@ -109,10 +111,16 @@ internal sealed class AppMenuCommands : BaseViewModel
         };
     }
 
+    /// <summary>
+    /// Checks whether an installed copy can start a maintenance operation.
+    /// </summary>
     private bool CanManage() => IsInstalled && _maintenanceStage is null && CanExit;
 
     private bool CanExit => !_exiting && !_exitPrompt.IsOpen && (_maintenanceStage is null || _download is not null);
 
+    /// <summary>
+    /// Applies the update preference and cancels an active automatic check when disabled.
+    /// </summary>
     internal void SetAutomaticUpdates(bool enabled)
     {
         _automaticUpdates = enabled;
@@ -130,6 +138,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Starts a background update check when enabled and due.
+    /// </summary>
     internal void CheckAutomatically()
     {
         if (_automaticUpdates && DateTimeOffset.UtcNow >= _nextCheck)
@@ -138,6 +149,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Coordinates the release check and restart while respecting maintenance state.
+    /// </summary>
     private async Task UpdateAsync(bool automatic)
     {
         if (!CanManage())
@@ -153,6 +167,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Confirms removal and prepares the uninstall helper before shutdown.
+    /// </summary>
     internal async Task UninstallAsync()
     {
         if (!IsInstalled || !CanExit)
@@ -179,6 +196,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Updates the maintenance state and refreshes the available commands.
+    /// </summary>
     private void SetMaintenanceStage(MaintenanceStage? stage)
     {
         _maintenanceStage = stage;
@@ -188,6 +208,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         CommandManager.InvalidateRequerySuggested();
     }
 
+    /// <summary>
+    /// Resolves pending edits and stops active work before leaving the application.
+    /// </summary>
     private async Task ExitAsync(Action? prepareExit = null)
     {
         if (_exiting || (prepareExit is null && !CanExit))
@@ -222,10 +245,16 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Records the exception that interrupted maintenance.
+    /// </summary>
     private void LogFailure(Exception ex) =>
         _logger.LogError(ex,
             "DaywardGallery maintenance failed during {Stage}. {FailureReason}", _maintenanceStage, ex.Message);
 
+    /// <summary>
+    /// Starts the update on exit and restores normal operation if the handoff fails.
+    /// </summary>
     private async Task RestartAsync(ReleaseUpdate update)
     {
         SetMaintenanceStage(MaintenanceStage.Restarting);
@@ -250,6 +279,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Runs the update workflow and handles cancellation and verification failures.
+    /// </summary>
     private async Task<ReleaseUpdate?> RunCheckAsync(bool automatic)
     {
         using var download = new CancellationTokenSource();
@@ -306,6 +338,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         return null;
     }
 
+    /// <summary>
+    /// Waits for prompts and pending settings edits to clear before restarting.
+    /// </summary>
     private async Task PrepareRestartAsync(ReleaseUpdate update, CancellationToken cancellationToken)
     {
         while (true)
@@ -331,6 +366,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Checks the latest release and stages an eligible update.
+    /// </summary>
     private async Task<ReleaseUpdate?> CheckForUpdatesAsync(bool automatic, CancellationToken cancellationToken)
     {
         var updater = _createUpdater();
@@ -376,6 +414,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         return update;
     }
 
+    /// <summary>
+    /// Displays update feedback in Settings or through the active notification target.
+    /// </summary>
     private void ReportUpdate(string message, bool warning = false)
     {
         UpdateStatus = message;
@@ -389,6 +430,9 @@ internal sealed class AppMenuCommands : BaseViewModel
     private Window? DialogOwner => _app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
         ?? (GalleryShown ? _window : null);
 
+    /// <summary>
+    /// Requests permission before a manual Bing check on a metered connection.
+    /// </summary>
     internal static bool AllowManualBingCheck(bool metered, Window? owner,
         Func<IntPtr, Forms.TaskDialogPage, Forms.TaskDialogButton> show)
     {
@@ -414,6 +458,9 @@ internal sealed class AppMenuCommands : BaseViewModel
         return show(handle, page) == check;
     }
 
+    /// <summary>
+    /// Confirms removal and lets the user return to unsaved settings.
+    /// </summary>
     private bool ConfirmUninstall()
     {
         RaisePropertyChanged(nameof(Status));

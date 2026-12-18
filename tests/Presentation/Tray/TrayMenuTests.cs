@@ -8,6 +8,9 @@ namespace DaywardGallery.Tests.Presentation.Tray;
 public class TrayMenuTests
 {
     // WPF shares the XAML resource package across the theme cases.
+    /// <summary>
+    /// Verifies tray menu colors and icon alignment across Fluent themes.
+    /// </summary>
     [DoNotParallelize]
     [STATestMethod]
     [DataRow("Light")]
@@ -24,6 +27,9 @@ public class TrayMenuTests
         }
     }
 
+    /// <summary>
+    /// Checks the rendered menu rows for the selected theme.
+    /// </summary>
     private static void CheckMenu(ResourceDictionary theme, double scale)
     {
         var menu = new TrayMenu { DataContext = new { GalleryMenuText = "_Open gallery" } };
@@ -34,10 +40,15 @@ public class TrayMenuTests
         menu.UpdateLayout();
 
         var rows = menu.Items.OfType<MenuItem>().ToArray();
-        var refresh = rows.Single(item => item.Header as string == "_Refresh folder");
-        var bing = rows.Single(item => item.Header as string == "Check _Bing now");
+        var refresh = rows.Single(item => item.Header as string == "_Refresh");
         Assert.AreEqual("Refresh", refresh.GetBindingExpression(MenuItem.CommandProperty)?.ParentBinding.Path.Path);
-        Assert.AreEqual("CheckBing", bing.GetBindingExpression(MenuItem.CommandProperty)?.ParentBinding.Path.Path);
+        Assert.IsFalse(rows.Any(item => item.Header as string == "Check _Bing now"));
+        var more = rows.Single(item => item.Header as string == "_More");
+        Assert.HasCount(2, more.Items);
+        var folder = (MenuItem)more.Items[0];
+        var about = (MenuItem)more.Items[1];
+        Assert.AreEqual("OpenFolder", folder.GetBindingExpression(MenuItem.CommandProperty)?.ParentBinding.Path.Path);
+        Assert.AreEqual("About", about.GetBindingExpression(MenuItem.CommandProperty)?.ParentBinding.Path.Path);
         var exit = rows.Single(item => item.Header as string == "E_xit");
         var exitIcon = (TextBlock)exit.Icon;
         var text = (SolidColorBrush)theme["TextFillColorPrimaryBrush"];
@@ -55,6 +66,9 @@ public class TrayMenuTests
         }
     }
 
+    /// <summary>
+    /// Calculates the icon center for comparison with its menu row.
+    /// </summary>
     private static Point IconCenter(MenuItem item)
     {
         var icon = (TextBlock)item.Icon;

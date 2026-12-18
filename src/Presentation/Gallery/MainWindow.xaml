@@ -13,6 +13,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="../Styles/WindowStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <gallery:PhotoDateConverter x:Key="PhotoDate" />
             <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                 <Setter Property="MinWidth" Value="40" />
                 <Setter Property="MinHeight" Value="40" />
@@ -90,42 +91,28 @@
                 <DockPanel DockPanel.Dock="Top">
                     <StackPanel x:Name="Toolbar" DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button x:Name="RefreshButton" Style="{StaticResource ToolbarButton}"
-                                AutomationProperties.Name="Refresh folder"
-                                AutomationProperties.AcceleratorKey="F5, Alt+R" AutomationProperties.HelpText="{Binding RefreshHistory}"
-                                ToolTipService.ShowDuration="10000">
-                            <Button.ToolTip>
-                                <StackPanel>
-                                    <TextBlock Text="Refresh folder (F5 or Alt+R)" />
-                                    <TextBlock Text="{Binding RefreshStatus}" />
-                                    <TextBlock Text="{Binding RefreshHistory}" Style="{StaticResource SecondaryText}" />
-                                </StackPanel>
-                            </Button.ToolTip>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE72C;" Style="{StaticResource ActionIcon}" />
-                                <TextBlock x:Name="RefreshLabel" Text="Refresh" Margin="6,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="WallpaperSetupButton" Style="{StaticResource ToolbarButton}"
-                                AutomationProperties.Name="Settings" AutomationProperties.AcceleratorKey="Alt+E"
-                                ToolTip="Settings (Alt+E)">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE713;" Style="{StaticResource ActionIcon}" />
-                                <TextBlock x:Name="SettingsLabel" Text="Settings" Margin="6,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="StatusButton" Style="{StaticResource ToolbarButton}"
-                                AutomationProperties.Name="Refresh status" ToolTip="Refresh status"
-                                Click="ShowRefreshStatus">
+                                AutomationProperties.Name="Refresh folder and check Bing"
+                                AutomationProperties.AcceleratorKey="F5, Alt+R"
+                                ToolTipService.ShowOnDisabled="True" ToolTipService.ShowDuration="10000">
                             <AutomationProperties.HelpText>
                                 <MultiBinding StringFormat="{}{0}&#xA;{1}">
                                     <Binding Path="RefreshStatus" />
                                     <Binding Path="RefreshHistory" />
                                 </MultiBinding>
                             </AutomationProperties.HelpText>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE946;" Style="{StaticResource ActionIcon}" />
-                                <TextBlock x:Name="StatusLabel" Text="Status" Margin="6,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
+                            <Button.ToolTip>
+                                <StackPanel>
+                                    <TextBlock Text="Refresh folder and check Bing (F5 or Alt+R)" />
+                                    <TextBlock Text="{Binding RefreshStatus}" />
+                                    <TextBlock Text="{Binding RefreshHistory}" Style="{StaticResource SecondaryText}" />
+                                </StackPanel>
+                            </Button.ToolTip>
+                            <TextBlock Text="&#xE72C;" Style="{StaticResource ActionIcon}" />
+                        </Button>
+                        <Button x:Name="WallpaperSetupButton" Style="{StaticResource ToolbarButton}"
+                                AutomationProperties.Name="Settings" AutomationProperties.AcceleratorKey="Alt+E"
+                                ToolTip="Settings (Alt+E)">
+                            <TextBlock Text="&#xE713;" Style="{StaticResource ActionIcon}" />
                         </Button>
                     </StackPanel>
                     <StackPanel x:Name="LibraryHeading" Orientation="Horizontal" VerticalAlignment="Center">
@@ -136,26 +123,6 @@
                                    Margin="8,0,0,0" VerticalAlignment="Center"
                                    Style="{StaticResource SecondaryText}" />
                     </StackPanel>
-                </DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="0,2,0,0">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,6,0" Style="{StaticResource GalleryFilter}">
-                        <TextBlock Text="Source" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <ComboBox x:Name="SourcePicker" Width="84" ItemsSource="{Binding PhotoSources}"
-                                  SelectedItem="{Binding SelectedSource}" AutomationProperties.Name="Photo source"
-                                  ToolTip="Local includes all photos without verified Bing details."
-                                  AutomationProperties.HelpText="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
-                    </StackPanel>
-                    <Button x:Name="CheckBingButton" Content="Check Bing now"
-                            Command="{Binding CheckBingCommand}" Padding="6,4"
-                            AutomationProperties.HelpText="{Binding RefreshHistory}" ToolTipService.ShowOnDisabled="True">
-                        <Button.ToolTip>
-                            <StackPanel>
-                                <TextBlock Text="Check once without changing automatic downloads." />
-                                <TextBlock Text="{Binding RefreshStatus}" />
-                                <TextBlock Text="{Binding RefreshHistory}" Style="{StaticResource SecondaryText}" />
-                            </StackPanel>
-                        </Button.ToolTip>
-                    </Button>
                 </DockPanel>
                 <Grid DockPanel.Dock="Top" Height="4">
                     <ProgressBar x:Name="RefreshProgress" Height="2" VerticalAlignment="Center" IsIndeterminate="True"
@@ -172,16 +139,68 @@
                         </ProgressBar.Style>
                     </ProgressBar>
                 </Grid>
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,2" Style="{StaticResource GalleryFilter}">
-                    <TextBlock Text="Search" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <Button x:Name="ClearSearchButton" DockPanel.Dock="Right" Content="Clear"
-                            AutomationProperties.Name="Clear search"
-                            Padding="6,2" Margin="4,0,0,0" Click="ClearSearch" />
+                <Grid DockPanel.Dock="Top" Margin="0,2,0,8" Style="{StaticResource GalleryFilter}">
                     <TextBox x:Name="PhotoSearch" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             Padding="38,4,36,4" MinHeight="38" VerticalContentAlignment="Center"
                              AutomationProperties.Name="Search filenames and Bing titles"
-                             AutomationProperties.AcceleratorKey="Ctrl+F" VerticalContentAlignment="Center"
-                             ToolTip="Search filenames and Bing titles (Ctrl+F)" />
-                </DockPanel>
+                             AutomationProperties.AcceleratorKey="Ctrl+F" ToolTip="Search wallpapers (Ctrl+F)" />
+                    <TextBlock x:Name="SearchHint" Margin="40,0,8,0" VerticalAlignment="Center"
+                               IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                <Setter Property="Text" Value="Search wallpapers" />
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SearchText}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SelectedSource}" Value="Bing">
+                                        <Setter Property="Text" Value="Search Bing wallpapers" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SelectedSource}" Value="Local">
+                                        <Setter Property="Text" Value="Search local wallpapers" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Button x:Name="SourcePicker" HorizontalAlignment="Left" Click="OpenMenu"
+                            Style="{StaticResource ToolbarButton}" MinWidth="34" MinHeight="32" Margin="2"
+                            AutomationProperties.Name="{Binding SelectedSource, StringFormat='Photo source: {0}'}"
+                            ToolTip="{Binding SelectedSource, StringFormat='Filter by photo source ({0})'}">
+                        <Button.ContextMenu>
+                            <ContextMenu Placement="Bottom" ItemsSource="{Binding PhotoSources}"
+                                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                         MenuItem.Click="SelectSource" />
+                        </Button.ContextMenu>
+                        <TextBlock>
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource ActionIcon}">
+                                    <Setter Property="Text" Value="&#xE71C;" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSource}" Value="All">
+                                            <Setter Property="Text" Value="&#xE721;" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Button>
+                    <Button x:Name="ClearSearchButton" HorizontalAlignment="Right" Content="&#xE711;"
+                            FontFamily="Segoe MDL2 Assets" FontSize="12" Width="32" Padding="0"
+                            AutomationProperties.Name="Clear search" ToolTip="Clear search"
+                            Margin="2" MinWidth="32" MinHeight="32" Click="ClearSearch">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SearchText}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </Grid>
                 <TextBlock DockPanel.Dock="Top" Text="No matching photos" Margin="0,4">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
@@ -242,9 +261,16 @@
                                 </Grid>
                                 <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Style="{StaticResource CaptionText}"
-                                               Text="{Binding DisplayDate, StringFormat={}{0:d},
-                                               ConverterCulture={x:Static globalization:CultureInfo.CurrentCulture}}" />
+                                    <TextBlock Style="{StaticResource CaptionText}">
+                                        <TextBlock.Text>
+                                            <MultiBinding Converter="{StaticResource PhotoDate}"
+                                                          ConverterCulture="{x:Static globalization:CultureInfo.CurrentCulture}">
+                                                <Binding Path="DisplayDate" />
+                                                <Binding Path="DataContext.Today"
+                                                         RelativeSource="{RelativeSource AncestorType=ListBox}" />
+                                            </MultiBinding>
+                                        </TextBlock.Text>
+                                    </TextBlock>
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>
@@ -260,78 +286,14 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Border x:Name="PhotoViewport" CornerRadius="8" ClipToBounds="True"
-                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                        SizeChanged="ViewportSizeChanged" MouseWheel="PhotoMouseWheel"
-                        MouseMove="PhotoMouseMove" MouseLeftButtonUp="PhotoMouseUp">
+                <Border x:Name="PhotoViewport" SizeChanged="ViewportSizeChanged">
                     <gallery:WallpaperImage x:Name="PreviewImage" Photo="{Binding PreviewPhoto}"
-                                            PhotoFileChanged="PreviewPhotoChanged" LoadStateChanged="PreviewLoadChanged"
-                                            MouseLeftButtonDown="PhotoMouseDown"
-                                            SizeChanged="PreviewImageSizeChanged" Stretch="Uniform"
-                                            RenderTransformOrigin="0.5,0.5" UseLayoutRounding="False"
+                                            LoadStateChanged="PreviewLoadChanged" Stretch="UniformToFill"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            UseLayoutRounding="False"
+                                            ToolTip="{Binding FileDetails, RelativeSource={RelativeSource Self}}"
                                             AutomationProperties.Name="{Binding SelectedImage.DisplayName}" />
                 </Border>
-                <Button x:Name="ExpandButton" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                        Margin="6" Padding="8,4" MinWidth="40" MinHeight="40"
-                        AutomationProperties.AcceleratorKey="Alt+X" ToolTip="Expand photo (Alt+X)"
-                        AutomationProperties.Name="Expand photo" Click="ExpandPhoto">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Source, ElementName=PreviewImage}" Value="{x:Null}">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Visibility, ElementName=BackButton}" Value="Visible">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE740;" Style="{StaticResource ActionIcon}" />
-                        <AccessText x:Name="ExpandLabel" Text="E_xpand" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button x:Name="BackButton" Grid.Row="1" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="8,4"
-                        Visibility="Collapsed" Click="BackToGallery" Content="Back"
-                        AutomationProperties.AcceleratorKey="Escape" ToolTip="Back to gallery (Escape)" />
-                <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0"
-                            Visibility="{Binding Visibility, ElementName=BackButton}"
-                            AutomationProperties.HelpText="Drag or use the arrow keys to pan a zoomed photo.">
-                    <TextBlock x:Name="ZoomLevel" VerticalAlignment="Center" Margin="0,0,8,0"
-                               AutomationProperties.LiveSetting="Polite" />
-                    <Button x:Name="ZoomOutButton" Click="ZoomOut" Content="−" Width="32" Padding="0,4"
-                            AutomationProperties.Name="Zoom out" ToolTip="Zoom out" />
-                    <Button x:Name="ZoomInButton" Click="ZoomIn" Content="+" Width="32" Padding="0,4" Margin="4,0"
-                            AutomationProperties.Name="Zoom in" ToolTip="Zoom in" />
-                    <Button x:Name="FitButton" Click="FitPhoto" Content="Fit" Padding="6,4"
-                            ToolTip="Fit the whole photo" />
-                    <Button x:Name="ViewerWallpaperButton" Command="{Binding SetWallpaperCommand}"
-                            AutomationProperties.Name="Set as wallpaper" AutomationProperties.AcceleratorKey="Alt+S"
-                            ToolTip="Set as wallpaper (Alt+S)" Padding="6,4" Margin="8,0,0,0">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE771;" Style="{StaticResource ActionIcon}" />
-                            <AccessText x:Name="ViewerWallpaperLabel" Text="_Set as wallpaper" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-                <Grid Grid.Row="2" Margin="0,6,0,0" Visibility="{Binding Visibility, ElementName=BackButton}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Button x:Name="PreviousPhotoButton" Content="Previous" Padding="6,4"
-                            Command="{Binding PreviousPhotoCommand}" ToolTip="Previous photo (Left at Fit)"
-                            IsEnabledChanged="NavigationEnabledChanged" />
-                    <TextBlock x:Name="PhotoPosition" Grid.Column="1" HorizontalAlignment="Center"
-                               VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"
-                               Text="{Binding PhotoPosition, NotifyOnTargetUpdated=True}"
-                               TargetUpdated="PhotoPositionUpdated" />
-                    <Button x:Name="NextPhotoButton" Grid.Column="2" Content="Next" Padding="6,4"
-                            Command="{Binding NextPhotoCommand}" ToolTip="Next photo (Right at Fit)"
-                            IsEnabledChanged="NavigationEnabledChanged" />
-                </Grid>
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">
@@ -350,75 +312,11 @@
                 </StackPanel>
 
                 <DockPanel x:Name="PhotoDetails" Grid.Row="1" Margin="0,10,0,0">
-                    <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0">
-                        <TextBlock x:Name="PositionLabel" Text="Wallpaper position" Margin="0,0,0,4" />
-                        <ComboBox x:Name="PositionPicker" Width="156"
-                                  VerticalAlignment="Top"
-                                  AutomationProperties.Name="Wallpaper position"
-                                  AutomationProperties.HelpText="Keep current uses the Windows position. Fill can crop photos."
-                                  ToolTip="Wallpaper position. Keep current uses the Windows position. Fill can crop photos."
-                                  ItemsSource="{Binding WallpaperPositions}" DisplayMemberPath="Label"
-                                  SelectedItem="{Binding SelectedPosition, Mode=TwoWay}" />
-                    </StackPanel>
-                    <ScrollViewer x:Name="Caption" MaxHeight="128"
-                                  DataContext="{Binding SelectedImage}" DataContextChanged="CaptionImageChanged"
-                                  Style="{StaticResource ScrollableText}" AutomationProperties.Name="Photo details">
-                        <StackPanel Margin="0,0,12,0">
-                            <TextBlock x:Name="PhotoTitle" Text="{Binding DisplayName}" Style="{StaticResource Heading}" />
-                            <TextBlock Text="{Binding BingDetails.Copyright}" TextWrapping="Wrap" Margin="0,3,0,0">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding BingDetails.Copyright}" Value="{x:Null}">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <TextBlock Style="{StaticResource CaptionText}"
-                                       Text="{Binding DisplayDate, StringFormat={}{0:D},
-                                                      ConverterCulture={x:Static globalization:CultureInfo.CurrentCulture}}"
-                                       TextWrapping="Wrap" />
-                            <TextBlock x:Name="PhotoFileDetails" TextWrapping="Wrap"
-                                       Text="{Binding FileDetails, ElementName=PreviewImage}">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
-                                        <Style.Triggers>
-                                            <Trigger Property="Text" Value="">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </Trigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </StackPanel>
-                    </ScrollViewer>
-                </DockPanel>
-
-                <DockPanel x:Name="Actions" Grid.Row="2" Margin="0,12,0,0" LastChildFill="False">
-                    <Button Command="{Binding SetWallpaperCommand}" AutomationProperties.Name="Set as wallpaper"
-                            MinHeight="40" AutomationProperties.AcceleratorKey="Alt+S"
-                            ToolTip="Set as wallpaper (Alt+S)"
-                            Style="{DynamicResource DaywardActionButton}" Margin="{StaticResource SpaceAfter}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE771;" Style="{StaticResource LabeledActionIcon}" />
-                            <AccessText Text="_Set as wallpaper" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button MinWidth="40" MinHeight="40" AutomationProperties.AcceleratorKey="Alt+D"
-                            Command="{Binding ShowInFolderCommand}" AutomationProperties.Name="Show in folder"
-                            ToolTip="Show in folder (Alt+D)" Margin="{StaticResource SpaceAfter}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8B7;" Style="{StaticResource ActionIcon}" />
-                            <AccessText x:Name="FolderLabel" Text="Show in fol_der" Margin="8,0,0,0"
-                                        VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
                     <Button x:Name="PhotoSourceButton" DockPanel.Dock="Right" AutomationProperties.AcceleratorKey="Alt+P"
-                            Click="OpenPhotoSource" HorizontalAlignment="Right" MinWidth="40" MinHeight="40">
+                            Click="OpenMenu" VerticalAlignment="Top"
+                            AutomationProperties.Name="Photo source" ToolTip="Photo source (Alt+P)">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Style TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding SelectedImage.BingDetails, FallbackValue={x:Null}}"
                                                  Value="{x:Null}">
@@ -442,12 +340,6 @@
                                         <TextBlock Text="&#xE91B;" Style="{StaticResource ActionIcon}" />
                                     </MenuItem.Icon>
                                 </MenuItem>
-                                <MenuItem Header="Bing _quiz" Style="{StaticResource BingLinkMenuItem}"
-                                          CommandParameter="{Binding SelectedImage.BingDetails.QuizUrl}">
-                                    <MenuItem.Icon>
-                                        <TextBlock Text="&#xE897;" Style="{StaticResource ActionIcon}" />
-                                    </MenuItem.Icon>
-                                </MenuItem>
                                 <MenuItem Header="_Copy copyright text" Command="{Binding CopyBingCopyrightCommand}">
                                     <MenuItem.Icon>
                                         <TextBlock Text="&#xE8C8;" Style="{StaticResource ActionIcon}" />
@@ -456,13 +348,51 @@
                             </ContextMenu>
                         </Button.ContextMenu>
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock x:Name="MoreIcon" Text="&#xE712;" Style="{StaticResource ActionIcon}"
-                                       Visibility="Collapsed" />
-                            <AccessText x:Name="SourceLabel" Text="_Photo source" VerticalAlignment="Center" />
-                            <TextBlock x:Name="SourceChevron" Text="&#xE70D;" Style="{StaticResource ActionIcon}"
-                                       FontSize="10" Margin="6,0,0,0" />
+                            <TextBlock Text="&#xE70D;" Style="{StaticResource ActionIcon}" />
+                            <AccessText Text="_Photo source" Width="0" />
                         </StackPanel>
                     </Button>
+                    <ScrollViewer x:Name="Caption" MaxHeight="128"
+                                  DataContext="{Binding SelectedImage}" DataContextChanged="CaptionImageChanged"
+                                  Style="{StaticResource ScrollableText}" AutomationProperties.Name="Photo details">
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock x:Name="PhotoTitle" Text="{Binding DisplayName}" Style="{StaticResource Heading}" />
+                            <!-- Keep the preview steady when the credit and date wrap to a second line. -->
+                            <TextBlock TextWrapping="Wrap" Style="{StaticResource SecondaryText}" Margin="0,3,0,0"
+                                       LineHeight="20" LineStackingStrategy="BlockLineHeight" MinHeight="40">
+                                <Run Text="{Binding BingDetails.Copyright, Mode=OneWay, StringFormat='{}{0} · ',
+                                            FallbackValue='', TargetNullValue=''}" /><Run
+                                    Text="{Binding DisplayDate, Mode=OneWay, StringFormat={}{0:D},
+                                            ConverterCulture={x:Static globalization:CultureInfo.CurrentCulture}}" />
+                            </TextBlock>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+
+                <DockPanel x:Name="ActionRow" Grid.Row="2" Margin="0,12,0,0" SizeChanged="FileDetailsSizeChanged">
+                    <StackPanel x:Name="Actions" Orientation="Horizontal" SizeChanged="FileDetailsSizeChanged">
+                        <Button Command="{Binding SetWallpaperCommand}" AutomationProperties.Name="Set as wallpaper"
+                                MinHeight="40" AutomationProperties.AcceleratorKey="Alt+S"
+                                ToolTip="Set as wallpaper (Alt+S)"
+                                Style="{DynamicResource DaywardActionButton}" Margin="{StaticResource SpaceAfter}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE771;" Style="{StaticResource LabeledActionIcon}" />
+                                <AccessText Text="_Set as wallpaper" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="FolderButton" MinWidth="40" MinHeight="40" AutomationProperties.AcceleratorKey="Alt+D"
+                                Command="{Binding ShowInFolderCommand}" AutomationProperties.Name="Show in folder"
+                                ToolTip="Show in folder (Alt+D)" Padding="0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8B7;" Style="{StaticResource ActionIcon}" />
+                                <AccessText Text="Show in fol_der" Width="0" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <TextBlock x:Name="PhotoFileDetails" Style="{StaticResource CaptionText}" Margin="12,0,0,0"
+                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                               Text="{Binding FileDetails, ElementName=PreviewImage}"
+                               SizeChanged="FileDetailsSizeChanged" />
                 </DockPanel>
                 <ScrollViewer x:Name="PhotoStatusScroll" AutomationProperties.Name="Photo status">
                     <ScrollViewer.Style>

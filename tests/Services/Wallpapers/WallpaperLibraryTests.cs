@@ -8,6 +8,9 @@ namespace DaywardGallery.Tests.Services.Wallpapers;
 [TestClass]
 public class WallpaperLibraryTests
 {
+    /// <summary>
+    /// Verifies that migrations create the index and repeated scans leave it unchanged.
+    /// </summary>
     [TestMethod]
     public async Task InitialMigrationCreatesTheLocalIndexAndRefreshIsIdempotent()
     {
@@ -40,6 +43,9 @@ public class WallpaperLibraryTests
         Assert.IsEmpty(await library.ReadCachedAsync(subfolder.FullName, CancellationToken.None));
     }
 
+    /// <summary>
+    /// Checks that only changes are tracked and edited photos retain their identifiers.
+    /// </summary>
     [TestMethod]
     public async Task RefreshTracksOnlyChangesAndPreservesTheEditedPhotoId()
     {
@@ -71,6 +77,9 @@ public class WallpaperLibraryTests
         Assert.AreEqual(unchanged, cached[1].Path);
     }
 
+    /// <summary>
+    /// Verifies that failed or canceled scans preserve the previous photo index.
+    /// </summary>
     [TestMethod]
     public async Task UnavailableFolderAndCancellationKeepThePreviousIndex()
     {

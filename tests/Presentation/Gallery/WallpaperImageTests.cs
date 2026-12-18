@@ -10,6 +10,9 @@ namespace DaywardGallery.Tests.Presentation.Gallery;
 [TestClass]
 public class WallpaperImageTests
 {
+    /// <summary>
+    /// Verifies that only a current, successful preview fades in when animation is enabled.
+    /// </summary>
     [STATestMethod(UseSTASynchronizationContext = true)]
     [DataRow(0)]
     [DataRow(8)]
@@ -21,6 +24,7 @@ public class WallpaperImageTests
         var image = new WallpaperImage { DecodePixelWidth = width };
         var window = new Window { Content = image, ShowActivated = false, ShowInTaskbar = false, Left = -10000 };
 
+        // Processes dispatcher work until image loading succeeds, fails, or times out.
         async Task WaitForLoad()
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -67,6 +71,9 @@ public class WallpaperImageTests
         }
     }
 
+    /// <summary>
+    /// Writes a PNG fixture with the requested pixel dimensions.
+    /// </summary>
     private static void WritePhoto(string path, int width = 32, int height = 16)
     {
         var pixels = new byte[width * height * 3];
@@ -79,6 +86,9 @@ public class WallpaperImageTests
         }
     }
 
+    /// <summary>
+    /// Checks that background decoding produces a shareable bitmap and releases the source file.
+    /// </summary>
     [TestMethod]
     public async Task WorkerDecodesFrozenImagesAndReleasesTheFile()
     {
@@ -100,6 +110,9 @@ public class WallpaperImageTests
         Assert.IsNull(WallpaperImage.Decode(path, 8).Bitmap);
     }
 
+    /// <summary>
+    /// Verifies that portrait details show original dimensions and a localized file size.
+    /// </summary>
     [TestMethod]
     public async Task LargePortraitUsesOriginalDimensionsAndLocalizedFileLength()
     {

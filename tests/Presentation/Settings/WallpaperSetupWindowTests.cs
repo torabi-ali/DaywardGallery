@@ -10,6 +10,9 @@ namespace DaywardGallery.Tests.Presentation.Settings;
 [TestClass]
 public class WallpaperSetupWindowTests
 {
+    /// <summary>
+    /// Checks that a delayed folder lookup cannot reopen a closed window.
+    /// </summary>
     [STATestMethod(UseSTASynchronizationContext = true)]
     public async Task DelayedBrowseIgnoresClosedWindow()
     {
@@ -36,6 +39,9 @@ public class WallpaperSetupWindowTests
         Assert.IsFalse(window.NeedsAttention);
     }
 
+    /// <summary>
+    /// Verifies that exiting from the tray requires confirmation before discarding edits.
+    /// </summary>
     [STATestMethod]
     [DoNotParallelize]
     [DataRow(null, true)]
@@ -85,6 +91,9 @@ public class WallpaperSetupWindowTests
         }
     }
 
+    /// <summary>
+    /// Checks that a long path leaves all settings sections reachable and actions visible.
+    /// </summary>
     [STATestMethod]
     [DataRow(true)]
     [DataRow(false)]

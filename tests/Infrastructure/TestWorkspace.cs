@@ -9,8 +9,14 @@ internal sealed class TestWorkspace : IDisposable
 
     public string DirectoryPath => _directory.FullName;
 
+    /// <summary>
+    /// Resolves a fixture name inside the temporary test directory.
+    /// </summary>
     public string GetPath(string name) => Path.Combine(DirectoryPath, name);
 
+    /// <summary>
+    /// Creates an unpooled SQLite context so the test database can be deleted after use.
+    /// </summary>
     public ApplicationDbContext CreateDbContext(string databaseName = "DaywardGallery.db")
     {
         var connectionString = new SqliteConnectionStringBuilder
@@ -22,5 +28,8 @@ internal sealed class TestWorkspace : IDisposable
         return new ApplicationDbContext(options);
     }
 
+    /// <summary>
+    /// Deletes the temporary directory and all test files in it.
+    /// </summary>
     public void Dispose() => _directory.Delete(recursive: true);
 }

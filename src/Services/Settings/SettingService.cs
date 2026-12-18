@@ -2,6 +2,9 @@ using System.Text.Json.Nodes;
 
 namespace DaywardGallery.Services.Settings;
 
+/// <summary>
+/// Captures the settings path, default values, and optional Windows startup lookup.
+/// </summary>
 public class SettingService(string userSettingsPath, ApplicationSettings defaults,
     Func<bool>? hasStartupRegistration = null) : ISettingService
 {
@@ -23,12 +26,18 @@ public class SettingService(string userSettingsPath, ApplicationSettings default
         WriteIndented = true
     };
 
+    /// <summary>
+    /// Validates the stored defaults and returns a copy for editing.
+    /// </summary>
     public ApplicationSettings GetDefaults()
     {
         Validate(_defaults);
         return _defaults with { };
     }
 
+    /// <summary>
+    /// Combines user overrides with defaults and fills a missing installed startup choice from Windows.
+    /// </summary>
     internal ApplicationSettings Load()
     {
         var (_, overrides) = ReadFile(_path);
@@ -58,6 +67,9 @@ public class SettingService(string userSettingsPath, ApplicationSettings default
         return settings;
     }
 
+    /// <summary>
+    /// Writes changed preferences while retaining unknown keys and the installed startup choice.
+    /// </summary>
     public void SaveData(ApplicationSettings applicationSettings)
     {
         Validate(applicationSettings);
@@ -79,6 +91,9 @@ public class SettingService(string userSettingsPath, ApplicationSettings default
         WriteFile(_path, document);
     }
 
+    /// <summary>
+    /// Updates only the sign-in preference in the latest settings document.
+    /// </summary>
     internal static void SaveStartupChoice(string path, bool runOnStartup)
     {
         path = Path.GetFullPath(path);
@@ -87,6 +102,9 @@ public class SettingService(string userSettingsPath, ApplicationSettings default
         WriteFile(path, document);
     }
 
+    /// <summary>
+    /// Rejects settings without a wallpaper folder.
+    /// </summary>
     private static void Validate(ApplicationSettings settings)
     {
         if (string.IsNullOrWhiteSpace(settings.BasePath))
@@ -95,6 +113,9 @@ public class SettingService(string userSettingsPath, ApplicationSettings default
         }
     }
 
+    /// <summary>
+    /// Reads the JSON document and its application section, creating missing objects in memory.
+    /// </summary>
     private static (JsonObject Document, JsonObject Overrides) ReadFile(string path)
     {
         JsonObject document;
@@ -116,6 +137,9 @@ public class SettingService(string userSettingsPath, ApplicationSettings default
         return (document, overrides);
     }
 
+    /// <summary>
+    /// Writes a temporary settings file before replacing the previous document.
+    /// </summary>
     private static void WriteFile(string path, JsonObject document)
     {
         var directory = Path.GetDirectoryName(path)

@@ -4,6 +4,9 @@ namespace DaywardGallery.Presentation.About;
 
 internal partial class AboutWindow : Window
 {
+    /// <summary>
+    /// Initializes the About dialog and its notice text.
+    /// </summary>
     public AboutWindow()
     {
         InitializeComponent();
@@ -17,6 +20,9 @@ internal partial class AboutWindow : Window
         ThirdPartyNotices.Text = ReadNotice("THIRD-PARTY-NOTICES.txt");
     }
 
+    /// <summary>
+    /// Reads a bundled notice for display in the About dialog.
+    /// </summary>
     private static string ReadNotice(string name)
     {
         using var stream = typeof(AboutWindow).Assembly.GetManifestResourceStream(name)
@@ -25,5 +31,8 @@ internal partial class AboutWindow : Window
         return reader.ReadToEnd();
     }
 
+    /// <summary>
+    /// Closes the About dialog.
+    /// </summary>
     private void CloseWindow(object sender, ExecutedRoutedEventArgs e) => Close();
 }

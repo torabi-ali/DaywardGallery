@@ -8,6 +8,9 @@ namespace DaywardGallery.Infrastructure.Windows;
 
 internal static class WindowsRegionPreferences
 {
+    /// <summary>
+    /// Reads the Windows region and language preferences used to select a Bing market.
+    /// </summary>
     internal static (string? Country, IReadOnlyList<string> Languages) Read()
     {
         var name = new StringBuilder(16);
@@ -15,6 +18,9 @@ internal static class WindowsRegionPreferences
         return (country, ReadPreferredLanguages());
     }
 
+    /// <summary>
+    /// Reads preferred languages in order and falls back to the current display language.
+    /// </summary>
     private static string[] ReadPreferredLanguages()
     {
         try
@@ -33,6 +39,9 @@ internal static class WindowsRegionPreferences
         return [CultureInfo.CurrentUICulture.Name];
     }
 
+    /// <summary>
+    /// Retrieves the geographic name of the user's Windows region.
+    /// </summary>
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int GetUserDefaultGeoName(StringBuilder geoName, int geoNameCount);
 }

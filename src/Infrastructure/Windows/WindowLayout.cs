@@ -6,11 +6,17 @@ using Forms = System.Windows.Forms;
 namespace DaywardGallery.Infrastructure.Windows;
 
 // Coordinates are in WPF units relative to the monitor's work area, excluding the taskbar.
+/// <summary>
+/// Records window bounds relative to a monitor's work area.
+/// </summary>
 internal sealed record SavedWindow(string Monitor, double Left, double Top, double Width, double Height, bool Maximized)
 {
     internal bool IsValid => !string.IsNullOrEmpty(Monitor) && double.IsFinite(Left) && double.IsFinite(Top)
         && double.IsFinite(Width) && Width > 0 && double.IsFinite(Height) && Height > 0;
 
+    /// <summary>
+    /// Fits saved bounds to the work area and centers the window if its monitor is missing.
+    /// </summary>
     internal Rect Fit(string monitor, Size workArea, Size minimum)
     {
         var width = Math.Min(workArea.Width, Math.Max(minimum.Width, Width));
@@ -22,10 +28,16 @@ internal sealed record SavedWindow(string Monitor, double Left, double Top, doub
     }
 }
 
+/// <summary>
+/// Loads saved window positions from the specified layout file.
+/// </summary>
 internal sealed class WindowLayout(string path, ILogger logger)
 {
     private readonly Dictionary<string, SavedWindow> _windows = Read(path, logger);
 
+    /// <summary>
+    /// Restores a window's placement and arranges to save it on close.
+    /// </summary>
     internal void Prepare(Window window)
     {
         var interop = new WindowInteropHelper(window);
@@ -48,6 +60,9 @@ internal sealed class WindowLayout(string path, ILogger logger)
         window.Closing += (_, _) => Save(window);
     }
 
+    /// <summary>
+    /// Records the window's current placement for the next session.
+    /// </summary>
     internal void Save(Window window)
     {
         if (!window.IsVisible || window.RestoreBounds.IsEmpty)
@@ -59,6 +74,9 @@ internal sealed class WindowLayout(string path, ILogger logger)
         Store(window.GetType().Name, Capture(window, screen));
     }
 
+    /// <summary>
+    /// Moves the window back on screen if its title bar is unreachable.
+    /// </summary>
     internal static void EnsureVisible(Window window)
     {
         var handle = new WindowInteropHelper(window).Handle;
@@ -83,6 +101,9 @@ internal sealed class WindowLayout(string path, ILogger logger)
         Place(window, handle, screen, current);
     }
 
+    /// <summary>
+    /// Converts window bounds to offsets from the monitor's work area.
+    /// </summary>
     private static SavedWindow Capture(Window window, Forms.Screen screen)
     {
         var scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
@@ -92,6 +113,9 @@ internal sealed class WindowLayout(string path, ILogger logger)
             bounds.Width, bounds.Height, window.WindowState == WindowState.Maximized);
     }
 
+    /// <summary>
+    /// Positions the window on the target monitor and accounts for DPI changes.
+    /// </summary>
     private static void Place(Window window, IntPtr handle, Forms.Screen screen, SavedWindow saved)
     {
         var area = screen.WorkingArea;
@@ -115,8 +139,14 @@ internal sealed class WindowLayout(string path, ILogger logger)
         }
     }
 
+    /// <summary>
+    /// Looks up the last saved placement for a named window.
+    /// </summary>
     internal SavedWindow? Get(string name) => _windows.GetValueOrDefault(name);
 
+    /// <summary>
+    /// Updates the in-memory placement and attempts to persist the layout.
+    /// </summary>
     internal void Store(string name, SavedWindow saved)
     {
         if (!saved.IsValid || Get(name) == saved)
@@ -137,6 +167,9 @@ internal sealed class WindowLayout(string path, ILogger logger)
         }
     }
 
+    /// <summary>
+    /// Loads valid placements and falls back to an empty layout if the file is unreadable.
+    /// </summary>
     private static Dictionary<string, SavedWindow> Read(string path, ILogger logger)
     {
         try
@@ -156,6 +189,9 @@ internal sealed class WindowLayout(string path, ILogger logger)
         }
     }
 
+    /// <summary>
+    /// Moves and sizes a native window using screen coordinates.
+    /// </summary>
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr handle, IntPtr insertAfter, int x, int y, int width, int height,
         uint flags);

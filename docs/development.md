@@ -82,7 +82,8 @@ Use a test Windows profile to verify sign-in, installation, and changes to the d
    or a sign-in retry. Reversing all edits disables Save unless a retry is pending.
 4. On **Save**, the view model validates a new folder and creates it if necessary. It passes
    changed preferences to [ISettingService.SaveData](../src/Services/Settings/ISettingService.cs). If the folder
-   changes, the callback in `ShowWallpaperSetup` starts a gallery refresh.
+   or the automatic Bing download preference changes, the callback in `ShowWallpaperSetup`
+   starts a gallery refresh.
 5. The window shows `FolderError` below the path and `Status` above **Save** and **Cancel**.
    After a successful save, the window handles `CloseRequested` and closes.
 
@@ -167,7 +168,7 @@ These sRGB colors come from the 256 × 256 image in [logo.ico](../src/Resources/
 | Sunrise orange | `#FA8144` | Top of the sun |
 | Sunlight gold | `#FBCF31` | Center of the sun |
 
-**Set as wallpaper** and **Open Windows Background settings** share the
+**Set as wallpaper** and the Settings **Save** button share the
 `DaywardActionBrush` gradient in [ApplicationStyles.xaml](../src/Presentation/Styles/ApplicationStyles.xaml).
 White text has at least 5:1 contrast across the gradient.
 The selected row uses the same gradient for its vertical marker.
@@ -197,14 +198,14 @@ To reset the layout, exit the app and rename `window-layout.json`.
 
 The [gallery window](../src/Presentation/Gallery/MainWindow.xaml.cs) stacks the list above the preview
 when the window is narrow or tall enough to show two full rows above the preview. If the
-stack has less than 340 device-independent units of height after the refresh warning, the
+stack has less than 376 device-independent units of height after the refresh warning, the
 gallery shows one pane at a time. Keep the list arranged with `Visibility.Hidden` to preserve
 its scroll position. The refresh warning and recovery actions stay outside both panes.
 The gallery uses a minimum target size of 40 × 40 WPF units for the library toolbar,
-Expand, Show in folder and Photo source. The Status button shows the current refresh activity
-and history without starting a scan. In the stacked layout, brief messages replace the heading
-and the toolbar uses icons to leave room for the message. Keep the access
-keys for **Show in folder** and **Photo source** active when only their icons fit.
+Show in folder and Photo source. The Refresh tooltip and screen reader help text
+show current activity and history. In the stacked layout, brief messages replace the heading.
+The search icon opens the source filter. The arrow beside a Bing title opens **Photo source**.
+Keep access keys and accessible names on icon buttons.
 Use `ScrollableText` for read-only captions and messages that need keyboard focus only when
 the text overflows.
 
@@ -265,8 +266,8 @@ Startup reports a settings error if a value has the wrong JSON type.
 
 The gallery scans the selected folder on startup and after folder changes. It also scans every
 five minutes unless Windows Energy Saver is on.
-Select **Refresh folder** in the gallery or tray, or press **F5** or **Alt+R**. These actions
-scan local files only, even when automatic downloads are on. The scan lists JPEG,
+Select **Refresh** in the gallery or tray, or press **F5** or **Alt+R**. Each action
+scans local files and then checks Bing once. The scan lists JPEG,
 PNG, and BMP files directly in the folder. Settings and the empty gallery explain this
 limit and that changing folders leaves existing photos in place.
 The retry command, label and empty gallery hint use the same refresh mode. A Bing failure
@@ -292,13 +293,14 @@ approach its end. Typing in the list searches the loaded rows by `ImageInfo.Disp
 Refresh keeps the selected path in the same folder. If it disappears, the gallery selects the
 same row or the new last row. The window keeps the top row stable when it adds a page.
 
-The expanded viewer uses the same selection and filtered order. **Next** loads another
-page when needed. The position counts all matches. Left and Right navigate at **Fit**
-and pan when zoomed. A change to the path or modification time resets the zoom.
-The viewer shows zoom as a multiple of **Fit**. At a limit, focus moves from a zoom
-button that becomes disabled to the available zoom button. Double-click at **Fit**
-returns to the gallery. Both views bind **Set as wallpaper** to `SetWallpaperCommand`.
-Only the visible button handles **Alt+S**, including when its label has zero width.
+`ImageInfo.DisplayDate` uses the Bing publication date when available and the local file
+modification date otherwise. [PhotoDateConverter](../src/Presentation/Gallery/PhotoDateConverter.cs)
+shows **Today**, **Yesterday** or the local short date in the list. The gallery updates
+the current date when it becomes visible and on each one-second file check. The preview
+and the accessible name of each row use the long date.
+
+The gallery centers the preview with `Stretch="UniformToFill"`. The viewport clips
+overflow at its rounded edges. **Set as wallpaper** uses the original file.
 
 [WallpaperImage](../src/Presentation/Gallery/WallpaperImage.cs) decodes images off the UI thread.
 One full-size preview and two 152-pixel-wide thumbnails can decode at the same time.
@@ -319,11 +321,8 @@ and **Set as wallpaper** each verify the file again before acting.
 **Browse** checks the initial folder on a worker thread. If the user changes the path or
 closes Settings during the check, the app discards the result and skips the dialog.
 
-The gallery starts with **Keep current**. The position choice lasts for the gallery session
-and is independent of preview zoom. Only **Set as wallpaper** calls `SetDesktopWallpaper`.
-With **Keep current**, it skips the position registry values. For an explicit position,
-it saves `WallpaperStyle` and `TileWallpaper` before writing them and attempts to restore
-both if the second write or the Windows wallpaper call fails.
+**Set as wallpaper** calls `SetDesktopWallpaper` with a null position to preserve the
+Windows wallpaper position.
 
 ## Bing downloads
 
@@ -343,7 +342,7 @@ the last completed check. It also tracks the Bing market and metadata backfill s
 `CheckedAt` only if the attempt succeeded. Skipped and paused checks leave the time unchanged.
 The gallery tracks the most recent local scan separately for the current folder and session.
 
-With automatic downloads off, only **Check Bing now** in the gallery or tray can call the downloader.
+With automatic downloads off, only **Refresh** in the gallery or tray can call the downloader.
 A folder change during a one-time check starts a new scan under the saved preference.
 
 With automatic downloads on, each automatic scan checks whether Bing is due. Successful checks are due after 12 hours and
@@ -352,11 +351,11 @@ failed checks after 15 minutes. A folder change makes the check due immediately.
 Before each automatic archive or image request, the downloader checks Energy Saver and the
 cost of the default Internet connection. It pauses if Energy Saver is on, the cost is metered,
 unknown or pending, or Windows reports no network. If the cost API is unsupported or inaccessible,
-the normal schedule applies. **Check Bing now** or **Retry Bing** bypasses the schedule and
+the normal schedule applies. **Refresh** or **Retry Bing** bypasses the schedule and
 Energy Saver. After the folder scan, `AppMenuCommands` checks the current network cost.
 On metered connections, only **Check Bing** allows the downloader to run. The default
-**Refresh folder only** and dismissal leave the Bing check state unchanged. A manual
-request during a scan asks for feedback on that scan and keeps its original permissions.
+**Refresh folder only** and dismissal leave the Bing check state unchanged. The gallery
+and tray disable **Refresh** while a scan runs.
 
 A request in progress can finish. A pause keeps completed photos and credits and leaves
 `bing-wallpaper.json` unchanged so the next scheduled scan can retry immediately.
@@ -514,6 +513,12 @@ verify the installer metadata. To run it from the repository root, use PowerShel
 The publish settings in [DaywardGallery.csproj](../src/DaywardGallery.csproj) produce one
 self-contained Windows x64 installer at `artifacts\windows\DaywardGallery.exe`.
 Compression reduces download size but can increase packaging and startup time.
+Release publishes use ReadyToRun to compile code ahead of time. This can reduce
+startup work but increases publish time and can make the installer larger.
+The SDK compiles assemblies separately and skips `Microsoft.Windows.SDK.NET.dll`
+to limit installer size. The app still uses the .NET runtime and JIT compiler.
+To compare builds, pass
+`-p:PublishReadyToRun=false` to `dotnet publish` and use a separate output folder.
 
 C# Dev Kit's solution publish command runs `dotnet publish .\DaywardGallery.slnx` directly.
 It uses the same settings and skips the test project. Use the named VS Code task

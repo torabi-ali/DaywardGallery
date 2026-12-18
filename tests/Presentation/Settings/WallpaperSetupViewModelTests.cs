@@ -9,12 +9,21 @@ public class WallpaperSetupViewModelTests
 {
     private int _closeRequests;
 
+    /// <summary>
+    /// Creates a settings store with production defaults in the test directory.
+    /// </summary>
     private static SettingService CreateService(TestWorkspace workspace) =>
         new(workspace.GetPath("appsettings.json"),
             StartupExtensions.CreateConfiguration(isDevelopment: false).GetApplicationDefaults());
 
+    /// <summary>
+    /// Reloads the persisted preferences from the test directory.
+    /// </summary>
     private static ApplicationSettings LoadSettings(TestWorkspace workspace) => CreateService(workspace).Load();
 
+    /// <summary>
+    /// Checks Save and Reset availability as users edit and revert default preferences.
+    /// </summary>
     [TestMethod]
     public void SaveAndResetTrackEachEditAndReversalAtDefaults()
     {
@@ -53,6 +62,9 @@ public class WallpaperSetupViewModelTests
         Assert.IsFalse(draft.HasChanges);
     }
 
+    /// <summary>
+    /// Verifies that saving reaches disk before settings take effect and the window closes.
+    /// </summary>
     [TestMethod]
     public void SavePersistsEditsBeforeApplyingAndClosing()
     {
@@ -85,6 +97,9 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(1, _closeRequests);
     }
 
+    /// <summary>
+    /// Checks that changing Bing downloads alone preserves the application update preference.
+    /// </summary>
     [TestMethod]
     public void SavingOnlyTheBingChoicePreservesAppUpdates()
     {
@@ -103,6 +118,9 @@ public class WallpaperSetupViewModelTests
         Assert.IsFalse(draft.HasChanges);
     }
 
+    /// <summary>
+    /// Verifies that update scheduling changes only after the new preference is saved.
+    /// </summary>
     [TestMethod]
     public void SavingOnlyTheUpdateChoiceAppliesItAfterPersistence()
     {
@@ -128,6 +146,9 @@ public class WallpaperSetupViewModelTests
         CollectionAssert.AreEqual(new[] { false, true }, applied);
     }
 
+    /// <summary>
+    /// Checks that a persistence error keeps unsaved edits available.
+    /// </summary>
     [TestMethod]
     [DataRow("{ \"ApplicationSettings\": ", false, DisplayName = "Malformed JSON")]
     [DataRow("{}", true, DisplayName = "Locked settings file")]
@@ -157,6 +178,9 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(0, _closeRequests);
     }
 
+    /// <summary>
+    /// Verifies that an offline photo folder does not block disabling updates.
+    /// </summary>
     [TestMethod]
     public void CanDisableUpdatesWhenTheExistingPhotoFolderIsUnavailable()
     {
@@ -177,6 +201,9 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual("Unavailable photo folder", File.ReadAllText(settings.BasePath));
     }
 
+    /// <summary>
+    /// Checks that a failed browse preserves edits and a later selection clears the error.
+    /// </summary>
     [TestMethod]
     public void FolderPickerFailureKeepsTheDraftAndBrowsingAgainClearsTheError()
     {
@@ -198,6 +225,9 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(draft, viewModel.WallpaperFolder);
     }
 
+    /// <summary>
+    /// Verifies that saving an inaccessible new folder leaves prior settings intact.
+    /// </summary>
     [TestMethod]
     public void SaveWithAnUnavailableWallpaperFolderKeepsExistingSettings()
     {
@@ -219,6 +249,9 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(0, _closeRequests);
     }
 
+    /// <summary>
+    /// Checks that reopening Settings keeps edits pending until the user saves or cancels.
+    /// </summary>
     [TestMethod]
     [DataRow(false, false)]
     [DataRow(true, false)]
@@ -266,6 +299,7 @@ public class WallpaperSetupViewModelTests
         Assert.IsFalse(viewModel.AutomaticUpdates);
         Assert.IsFalse(viewModel.AutomaticBingDownloads);
 
+        // Verifies that pending edits have not changed the saved preferences.
         void AssertUnchanged()
         {
             Assert.IsFalse(Directory.Exists(folder));
@@ -302,6 +336,9 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(1, _closeRequests);
     }
 
+    /// <summary>
+    /// Checks that a failed sign-in change can be retried after preferences are saved.
+    /// </summary>
     [TestMethod]
     public void SaveReportsPartialStartupFailureAndAllowsRetry()
     {
@@ -338,6 +375,9 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(1, _closeRequests);
     }
 
+    /// <summary>
+    /// Verifies that Open Folder uses an existing draft path without saving changes.
+    /// </summary>
     [TestMethod]
     public void OpenFolderUsesOnlyAnExistingDraftDirectoryWithoutSaving()
     {
@@ -358,6 +398,9 @@ public class WallpaperSetupViewModelTests
         Assert.IsFalse(File.Exists(workspace.GetPath("appsettings.json")));
     }
 
+    /// <summary>
+    /// Checks that copying expands the draft path without committing the edit.
+    /// </summary>
     [TestMethod]
     public void CopyExpandsTheDraftPathAndKeepsItUnsaved()
     {
@@ -377,6 +420,9 @@ public class WallpaperSetupViewModelTests
         StringAssert.Contains(viewModel.Status, "path copied");
     }
 
+    /// <summary>
+    /// Verifies clipboard retry and cancellation without creating the proposed folder.
+    /// </summary>
     [TestMethod]
     public void CopyCanRetryAfterClipboardFailureAndCancelWithoutCreatingTheFolder()
     {
@@ -407,6 +453,9 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(workspace.DirectoryPath, savedSettings.BasePath);
     }
 
+    /// <summary>
+    /// Checks that copied Explorer quotes are stripped before copying or saving a path.
+    /// </summary>
     [TestMethod]
     public void ExplorerQuotesAreRemovedBeforeCopyingAndSavingTheFolder()
     {
@@ -427,6 +476,9 @@ public class WallpaperSetupViewModelTests
         Assert.IsTrue(Directory.Exists(folder));
     }
 
+    /// <summary>
+    /// Verifies that empty and relative paths cannot replace the saved folder.
+    /// </summary>
     [TestMethod]
     public void BlankAndRelativeFolderDraftsCannotBeSaved()
     {
@@ -458,6 +510,9 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(0, _closeRequests);
     }
 
+    /// <summary>
+    /// Checks that reset restores editable defaults and preserves other values across reload.
+    /// </summary>
     [TestMethod]
     public void ResetOnlyChangesVisiblePreferencesAndPreservesCustomSettingsOnReload()
     {
@@ -515,6 +570,9 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(42, file.RootElement.GetProperty("Other").GetInt32());
     }
 
+    /// <summary>
+    /// Verifies that canceling leaves the saved preferences unchanged.
+    /// </summary>
     [TestMethod]
     public void CancelDiscardsEdits()
     {
@@ -532,6 +590,9 @@ public class WallpaperSetupViewModelTests
         Assert.AreEqual(1, _closeRequests);
     }
 
+    /// <summary>
+    /// Creates a settings draft with test callbacks for Windows and file operations.
+    /// </summary>
     private WallpaperSetupViewModel CreateSetup(ISettingService service, ApplicationSettings savedSettings,
         Action<ApplicationSettings>? applyStartup = null, Action<string>? copyPath = null,
         Action<string>? openSettings = null, Action<bool>? updatesChanged = null,
@@ -548,8 +609,14 @@ public class WallpaperSetupViewModelTests
 
     private sealed class StubSettingService : ISettingService
     {
+        /// <summary>
+        /// Supplies a predictable default folder for the settings window tests.
+        /// </summary>
         public ApplicationSettings GetDefaults() => new() { BasePath = "Default" };
 
+        /// <summary>
+        /// Fails the test if the window attempts to persist settings.
+        /// </summary>
         public void SaveData(ApplicationSettings settings) => Assert.Fail("Settings were saved.");
     }
 }

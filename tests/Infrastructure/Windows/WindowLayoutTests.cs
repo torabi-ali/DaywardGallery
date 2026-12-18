@@ -8,6 +8,9 @@ public class WindowLayoutTests
     private static readonly Size Minimum = new(320, 300);
     private static readonly SavedWindow Gallery = new("Laptop", 120, 80, 1060, 590, false);
 
+    /// <summary>
+    /// Checks that each window restores its own saved placement.
+    /// </summary>
     [TestMethod]
     public void ReopeningRestoresEachWindowIndependently()
     {
@@ -24,6 +27,9 @@ public class WindowLayoutTests
         Assert.IsNull(reopened.Get("Settings"));
     }
 
+    /// <summary>
+    /// Verifies that unreadable layout data can be replaced on the next save.
+    /// </summary>
     [TestMethod]
     public void InvalidLayoutDoesNotBlockStartupOrTheNextSave()
     {
@@ -38,6 +44,9 @@ public class WindowLayoutTests
         Assert.AreEqual(Gallery, new WindowLayout(path, NullLogger.Instance).Get("Gallery"));
     }
 
+    /// <summary>
+    /// Checks that invalid coordinates in one entry do not block other windows from saving.
+    /// </summary>
     [TestMethod]
     public void InvalidCoordinatesDoNotPreventSavingAnotherWindow()
     {
@@ -53,6 +62,9 @@ public class WindowLayoutTests
         Assert.AreEqual(Gallery, new WindowLayout(path, NullLogger.Instance).Get("Gallery"));
     }
 
+    /// <summary>
+    /// Verifies that placement survives in memory when the layout file cannot be written.
+    /// </summary>
     [TestMethod]
     public void UnwritableLayoutStillRemembersTheWindowInMemory()
     {
@@ -62,6 +74,9 @@ public class WindowLayoutTests
         Assert.AreEqual(Gallery, layout.Get("Gallery"));
     }
 
+    /// <summary>
+    /// Checks that a window is centered on an available monitor after disconnection.
+    /// </summary>
     [TestMethod]
     public void MissingMonitorCentersTheWindowOnTheAvailableScreen()
     {
@@ -69,6 +84,9 @@ public class WindowLayoutTests
         Assert.AreEqual(new Rect(190, 155, 1060, 590), bounds);
     }
 
+    /// <summary>
+    /// Verifies that restored bounds respect the work area and minimum size.
+    /// </summary>
     [TestMethod]
     public void NegativeOffsetsAndUndersizedWindowsAreCorrected()
     {
@@ -77,6 +95,9 @@ public class WindowLayoutTests
         Assert.AreEqual(new Rect(0, 600, 320, 300), bounds);
     }
 
+    /// <summary>
+    /// Checks window placement across display scaling factors.
+    /// </summary>
     [TestMethod]
     [DataRow(1.0, 120, 80, 1060, 590)]
     [DataRow(1.25, 120, 80, 1060, 590)]

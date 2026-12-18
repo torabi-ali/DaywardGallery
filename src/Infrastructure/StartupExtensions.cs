@@ -20,6 +20,9 @@ internal static class StartupExtensions
     internal static string EnvironmentName { get; } =
         ResolveEnvironmentName(IsSingleFile, Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"));
 
+    /// <summary>
+    /// Selects the application environment and forces single-file builds to use Production.
+    /// </summary>
     internal static string ResolveEnvironmentName(bool isSingleFile, string? environment)
     {
         var name = environment?.Trim();
@@ -33,6 +36,9 @@ internal static class StartupExtensions
 
     internal static bool IsDevelopment => EnvironmentName == Development;
 
+    /// <summary>
+    /// Rejects unsupported environment names before startup.
+    /// </summary>
     internal static void ValidateEnvironment(string name)
     {
         if (name is not (Development or Production))
@@ -42,6 +48,9 @@ internal static class StartupExtensions
         }
     }
 
+    /// <summary>
+    /// Builds the service provider for settings, SQLite, downloads, updates, and logging.
+    /// </summary>
     internal static ServiceProvider CreateServices(WindowsInstallation installation, Serilog.ILogger logger,
         IConfiguration configuration)
     {
@@ -52,14 +61,14 @@ internal static class StartupExtensions
         services.AddHttpClient<ReleaseUpdates>(client =>
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd($"DaywardGallery/{WindowsInstallation.CurrentVersion}");
-        });
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies = false });
         services.AddHttpClient(BingDownloaderService.ClientName, client =>
         {
             client.BaseAddress = BingDownloaderService.BaseAddress;
             client.Timeout = TimeSpan.FromSeconds(20);
             client.MaxResponseContentBufferSize = 32 * 1024 * 1024;
             client.DefaultRequestHeaders.UserAgent.ParseAdd($"DaywardGallery/{WindowsInstallation.CurrentVersion}");
-        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddSingleton<IBingDownloaderService>(provider => new BingDownloaderService(
             provider.GetRequiredService<IHttpClientFactory>(),
             Path.Combine(WindowsInstallation.DataDirectory, "bing-wallpaper.json"),
@@ -77,6 +86,9 @@ internal static class StartupExtensions
         return services.BuildServiceProvider();
     }
 
+    /// <summary>
+    /// Registers the settings store and shares the loaded preferences across the application.
+    /// </summary>
     internal static void AddSettings(this IServiceCollection services, IConfiguration configuration,
         string path, Func<bool>? hasStartupRegistration = null)
     {
@@ -85,6 +97,9 @@ internal static class StartupExtensions
         services.AddSingleton(_ => service.Load());
     }
 
+    /// <summary>
+    /// Binds application defaults from the supplied configuration.
+    /// </summary>
     internal static ApplicationSettings GetApplicationDefaults(this IConfiguration configuration)
     {
         var settings = configuration.GetRequiredSection(nameof(ApplicationSettings)).Get<ApplicationSettings>()
@@ -93,6 +108,9 @@ internal static class StartupExtensions
         return settings;
     }
 
+    /// <summary>
+    /// Loads embedded defaults and overlays development settings when requested.
+    /// </summary>
     internal static IConfigurationRoot CreateConfiguration(bool isDevelopment)
     {
         var assembly = typeof(StartupExtensions).Assembly;
@@ -106,6 +124,9 @@ internal static class StartupExtensions
         return builder.Build();
     }
 
+    /// <summary>
+    /// Creates the configured Serilog logger with file output when available.
+    /// </summary>
     internal static Serilog.Core.Logger CreateLogger(string logDirectory, IConfiguration configuration)
     {
         const string pathKey = "Serilog:WriteTo:File:Args:path";
@@ -114,6 +135,9 @@ internal static class StartupExtensions
         return new LoggerConfiguration().ReadFrom.Configuration(configuration).CreateLogger();
     }
 
+    /// <summary>
+    /// Routes application logs to Serilog and lets it filter messages by level.
+    /// </summary>
     internal static void ConfigureLogging(this ILoggingBuilder logging, Serilog.ILogger logger)
     {
         // Let Serilog apply the levels from the embedded settings.
@@ -122,6 +146,9 @@ internal static class StartupExtensions
         logging.AddSerilog(logger);
     }
 
+    /// <summary>
+    /// Adds a JSON resource from the application assembly to the configuration.
+    /// </summary>
     private static void AddEmbeddedJson(this IConfigurationBuilder builder, Assembly assembly, string resourceName)
     {
         var stream = assembly.GetManifestResourceStream(resourceName)

@@ -12,6 +12,9 @@ namespace DaywardGallery.Tests.Presentation;
 [TestClass]
 public class WindowStyleTests
 {
+    /// <summary>
+    /// Checks that Settings and About use the active Fluent window colors.
+    /// </summary>
     [DoNotParallelize]
     [STATestMethod]
     public void SettingsAndAboutFollowFluentWindowColors()
@@ -72,6 +75,9 @@ public class WindowStyleTests
         }
     }
 
+    /// <summary>
+    /// Verifies text sizing and wrapping for long window headings and photo captions.
+    /// </summary>
     [DoNotParallelize]
     [STATestMethod(UseSTASynchronizationContext = true)]
     public async Task WindowsKeepTextSizesAndWrapLongHeadingsAndCaptions()
@@ -96,7 +102,19 @@ public class WindowStyleTests
         Assert.AreEqual(TextWrapping.Wrap, about.VersionLabel.TextWrapping);
 
         var caption = ((StackPanel)main.Caption.Content).Children.OfType<TextBlock>().Last();
-        Assert.AreEqual(12d, caption.FontSize);
+        Assert.AreEqual(14d, caption.FontSize);
+        caption.Text = "Photo credit";
+        var captionSize = new Size(240, double.PositiveInfinity);
+        caption.Measure(captionSize);
+        var shortHeight = caption.DesiredSize.Height;
+        caption.Text = "Photo credit by a photographer with a longer name";
+        caption.Measure(captionSize);
+        Assert.AreEqual(shortHeight, caption.DesiredSize.Height);
+        caption.Text = "Photo credit";
+        caption.Measure(captionSize);
+        Assert.AreEqual(shortHeight, caption.DesiredSize.Height);
+        Assert.AreEqual(12d, main.PhotoFileDetails.FontSize);
+        Assert.AreEqual(TextWrapping.NoWrap, main.PhotoFileDetails.TextWrapping);
         var section = new TextBlock { Style = (Style)options.FindResource("SectionHeading") };
         Assert.AreEqual(16d, section.FontSize);
         foreach (var text in new[] { caption, section, main.PhotoTitle })
@@ -105,6 +123,7 @@ public class WindowStyleTests
             text.Measure(new Size(140, double.PositiveInfinity));
             Assert.IsGreaterThan(2 * text.FontSize, text.DesiredSize.Height);
         }
+        Assert.IsGreaterThan(shortHeight, caption.DesiredSize.Height);
 
         foreach (var window in new Window[] { main, options, about })
         {

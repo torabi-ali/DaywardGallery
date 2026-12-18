@@ -5,6 +5,9 @@ namespace DaywardGallery.Tests.Presentation;
 [TestClass]
 public class UninstallPromptTests
 {
+    /// <summary>
+    /// Checks that confirmed removal cancels the update before a waiting restart continues.
+    /// </summary>
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
@@ -33,6 +36,9 @@ public class UninstallPromptTests
         Assert.IsFalse(prompt.IsOpen);
     }
 
+    /// <summary>
+    /// Verifies that a failed dialog releases the waiting restart and leaves the update active.
+    /// </summary>
     [TestMethod]
     public void DialogFailureReleasesTheRestartWithoutCancelingTheUpdate()
     {
