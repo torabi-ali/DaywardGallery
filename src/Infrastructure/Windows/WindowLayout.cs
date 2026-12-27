@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
-using System.Windows.Interop;
-using System.Windows.Media;
+using Windows.Foundation;
 using Forms = System.Windows.Forms;
 
 namespace DaywardGallery.Infrastructure.Windows;
@@ -13,6 +12,18 @@ internal sealed record SavedWindow(string Monitor, double Left, double Top, doub
 {
     internal bool IsValid => !string.IsNullOrEmpty(Monitor) && double.IsFinite(Left) && double.IsFinite(Top)
         && double.IsFinite(Width) && Width > 0 && double.IsFinite(Height) && Height > 0;
+
+    internal static SavedWindow FromPixels(string monitor, System.Drawing.Rectangle area,
+        System.Drawing.Rectangle bounds, double scale, bool maximized) =>
+        new(monitor, (bounds.Left - area.Left) / scale, (bounds.Top - area.Top) / scale,
+            bounds.Width / scale, bounds.Height / scale, maximized);
+
+    internal System.Drawing.Rectangle FitPixels(string monitor, System.Drawing.Rectangle area, Size minimum, double scale)
+    {
+        var bounds = Fit(monitor, new Size(area.Width / scale, area.Height / scale), minimum);
+        return new(area.Left + (int)Math.Round(bounds.Left * scale), area.Top + (int)Math.Round(bounds.Top * scale),
+            (int)Math.Round(bounds.Width * scale), (int)Math.Round(bounds.Height * scale));
+    }
 
     /// <summary>
     /// Fits saved bounds to the work area and centers the window if its monitor is missing.
@@ -35,59 +46,9 @@ internal sealed class WindowLayout(string path, ILogger logger)
 {
     private readonly Dictionary<string, SavedWindow> _windows = Read(path, logger);
 
-    /// <summary>
-    /// Restores a window's placement and arranges to save it on close.
-    /// </summary>
-    internal void Prepare(Window window)
+    internal static void EnsureVisible(IntPtr handle, Forms.Screen screen, SavedWindow current, Size minimum)
     {
-        var interop = new WindowInteropHelper(window);
-        if (interop.Handle != IntPtr.Zero)
-        {
-            EnsureVisible(window);
-            return;
-        }
-
-        var handle = interop.EnsureHandle();
-        var saved = Get(window.GetType().Name) ?? new SavedWindow("", 0, 0, window.Width, window.Height, false);
-        var screen = Forms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == saved.Monitor)
-            ?? Forms.Screen.FromPoint(Forms.Cursor.Position);
-        Place(window, handle, screen, saved);
-        if (saved.Maximized)
-        {
-            window.WindowState = WindowState.Maximized;
-        }
-
-        window.Closing += (_, _) => Save(window);
-    }
-
-    /// <summary>
-    /// Records the window's current placement for the next session.
-    /// </summary>
-    internal void Save(Window window)
-    {
-        if (!window.IsVisible || window.RestoreBounds.IsEmpty)
-        {
-            return;
-        }
-
-        var screen = Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle);
-        Store(window.GetType().Name, Capture(window, screen));
-    }
-
-    /// <summary>
-    /// Moves the window back on screen if its title bar is unreachable.
-    /// </summary>
-    internal static void EnsureVisible(Window window)
-    {
-        var handle = new WindowInteropHelper(window).Handle;
-        if (handle == IntPtr.Zero || window.WindowState != WindowState.Normal || window.RestoreBounds.IsEmpty)
-        {
-            return;
-        }
-
-        var screen = Forms.Screen.FromHandle(handle);
-        var current = Capture(window, screen);
-        var scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
+        var scale = Scale(handle);
         var area = screen.WorkingArea;
         // Leave Windows Snap and intentionally spanning windows alone if the title bar is reachable.
         var fits = current.Width <= (area.Width / scale) + 16 && current.Height <= (area.Height / scale) + 16;
@@ -98,38 +59,23 @@ internal sealed class WindowLayout(string path, ILogger logger)
             return;
         }
 
-        Place(window, handle, screen, current);
-    }
-
-    /// <summary>
-    /// Converts window bounds to offsets from the monitor's work area.
-    /// </summary>
-    private static SavedWindow Capture(Window window, Forms.Screen screen)
-    {
-        var scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
-        var area = screen.WorkingArea;
-        var bounds = window.RestoreBounds;
-        return new SavedWindow(screen.DeviceName, bounds.Left - area.Left / scale, bounds.Top - area.Top / scale,
-            bounds.Width, bounds.Height, window.WindowState == WindowState.Maximized);
+        Place(handle, screen, current, minimum);
     }
 
     /// <summary>
     /// Positions the window on the target monitor and accounts for DPI changes.
     /// </summary>
-    private static void Place(Window window, IntPtr handle, Forms.Screen screen, SavedWindow saved)
+    internal static void Place(IntPtr handle, Forms.Screen screen, SavedWindow saved, Size minimum)
     {
         var area = screen.WorkingArea;
-        var minimum = new Size(window.MinWidth, window.MinHeight);
-        var scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
+        var scale = Scale(handle);
         // Moving the HWND to another monitor can change the DPI during SetWindowPos.
         for (var pass = 0; pass < 2; pass++)
         {
-            var bounds = saved.Fit(screen.DeviceName, new Size(area.Width / scale, area.Height / scale), minimum);
+            var bounds = saved.FitPixels(screen.DeviceName, area, minimum, scale);
             const uint noZOrderOrActivation = 0x0004 | 0x0010;
-            SetWindowPos(handle, IntPtr.Zero, area.Left + (int)Math.Round(bounds.Left * scale),
-                area.Top + (int)Math.Round(bounds.Top * scale), (int)Math.Round(bounds.Width * scale),
-                (int)Math.Round(bounds.Height * scale), noZOrderOrActivation);
-            var newScale = VisualTreeHelper.GetDpi(window).DpiScaleX;
+            SetWindowPos(handle, IntPtr.Zero, bounds.Left, bounds.Top, bounds.Width, bounds.Height, noZOrderOrActivation);
+            var newScale = Scale(handle);
             if (newScale == scale)
             {
                 break;
@@ -138,6 +84,11 @@ internal sealed class WindowLayout(string path, ILogger logger)
             scale = newScale;
         }
     }
+
+    internal static double Scale(IntPtr handle) => GetDpiForWindow(handle) / 96d;
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr handle);
 
     /// <summary>
     /// Looks up the last saved placement for a named window.

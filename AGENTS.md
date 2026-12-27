@@ -1,17 +1,18 @@
 # DaywardGallery agent guide
 
-Dayward Gallery is a WPF application for downloading Bing wallpapers, browsing local photos,
+Dayward Gallery is an unpackaged WinUI 3 application for downloading Bing wallpapers, browsing local photos,
 and setting up a Windows wallpaper or slideshow.
-`src/DaywardGallery.csproj` targets `net10.0-windows10.0.17763.0`.
+`src/DaywardGallery.csproj` targets `net10.0-windows10.0.26100.0` and requires
+Windows 10 22H2 (build 19045) or later on x64.
 
-The project demonstrates WPF and MVVM in a working app. Keep the code easy to follow and
+The project demonstrates WinUI 3 and MVVM in a working app. Keep the code easy to follow and
 preserve existing features when simplifying it. Keep layout and window interactions in the
 views, expose state and commands through view models, and use services for data access.
-See the [Settings example](docs/development.md#follow-a-wpf-command).
+See the [Settings example](docs/development.md#follow-a-winui-command).
 
 | Folder | Where to work |
 | --- | --- |
-| `src/Presentation/` | Feature folders for Gallery, Settings, About, and Tray. Shared MVVM types are in `Common/` and XAML dictionaries in `Styles/`. |
+| `src/Presentation/` | WinUI views in `Gallery/`, settings logic in `Settings/`, notices in `About/` and MVVM types in `Common/`. |
 | `src/Services/Wallpapers/` | Bing downloader and local wallpaper index. |
 | `src/Services/Settings/` | Settings model, validation, and user file storage. |
 | `src/Resources/` | Application manifest, executable icon, and README logo. |
@@ -22,7 +23,7 @@ See the [Settings example](docs/development.md#follow-a-wpf-command).
 
 `src/Program.cs` coordinates startup, loads settings, and applies SQLite migrations.
 `src/Infrastructure/StartupExtensions.cs` registers services and configures Serilog.
-`src/App.xaml.cs` manages the WPF windows and system tray.
+`src/App.cs` starts WinUI. `GalleryWindow.Lifetime.cs` manages the windows and system tray.
 `src/Infrastructure/GlobalUsings.cs` contains the app's explicit global imports. The SDK supplies
 the implicit imports.
 
@@ -31,7 +32,7 @@ the implicit imports.
   four-space C# indentation, and braces on their own lines.
 - Record future work in `TASKS.md`. Update tickets as work progresses and move
   completed tickets to Done.
-- Reuse `BaseViewModel`, `RelayCommand`, and the existing XAML bindings. Use the WPF dispatcher
+- Reuse `BaseViewModel`, `RelayCommand`, and the existing bindings. Use the WinUI dispatcher queue
   to update bound collections from background work.
 - Use `IBingDownloaderService` in `MainViewModel`. Handle [Bing download](docs/development.md#bing-downloads)
   flags independently so a partial failure still shows new photos and updated credits.
@@ -52,7 +53,7 @@ the implicit imports.
   `%LOCALAPPDATA%\Programs\DaywardGallery`.
   See [Uninstall from Windows](docs/development.md#uninstall-from-windows).
 - Run `dotnet build .\DaywardGallery.slnx` and `dotnet test .\DaywardGallery.slnx --no-build`
-  from the repository root. Follow the relevant [manual smoke checks](docs/smoke-checks.md).
+  from the repository root. Run `Test-WinUIGallery.ps1` on an interactive desktop. Follow the relevant [manual smoke checks](docs/smoke-checks.md).
   Review the final diff and report any checks you could not run. Keep generated build and
   installer output, databases, logs, and downloaded images out of commits.
 

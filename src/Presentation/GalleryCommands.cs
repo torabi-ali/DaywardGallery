@@ -1,43 +1,46 @@
-using System.Windows.Interop;
-using DaywardGallery.Presentation.About;
 using DaywardGallery.Presentation.Common;
 using DaywardGallery.Presentation.Gallery;
-using DaywardGallery.Presentation.Settings;
 using Forms = System.Windows.Forms;
 
 namespace DaywardGallery.Presentation;
 
-internal sealed class AppMenuCommands : BaseViewModel
+/// <summary>
+/// Coordinates refresh, updates, and exit for the gallery and tray.
+/// The window supplies dialog ownership and the Settings lifecycle.
+/// </summary>
+internal abstract class GalleryCommands : BaseViewModel
 {
-    private readonly App _app;
+    protected abstract bool GalleryShown { get; }
+    protected abstract bool SettingsActive { get; }
+    protected abstract IntPtr DialogHandle { get; }
+    protected abstract Task ExitApplicationAsync(Action? prepareExit);
+    protected bool Exiting => _exiting;
+
+    protected abstract bool HasUnsavedChanges { get; }
+    protected abstract void ReturnToSettings();
+    protected abstract void CloseSettings();
+    protected abstract Task? WaitForSettingsAsync(CancellationToken token);
+
     private readonly INotificationService _notifications;
-    private readonly MainWindow _window;
     private readonly WindowsInstallation _installation;
-    private readonly ILogger<AppMenuCommands> _logger;
+    private readonly ILogger _logger;
     private readonly Func<ReleaseUpdates> _createUpdater;
     private readonly MainViewModel _gallery;
     private MaintenanceStage? _maintenanceStage;
     private DateTimeOffset _nextCheck;
     private bool _automaticUpdates;
-    private bool _backgroundCheck;
     private CancellationTokenSource? _download;
     private Task _checkTask = Task.CompletedTask;
     private readonly ExitPrompt _exitPrompt = new();
     private bool _exiting;
 
-    public RelayCommand ToggleGallery { get; }
     public RelayCommand Refresh { get; }
     public string RefreshDetails => $"Refresh folder and check Bing\n{_gallery.RefreshStatus}\n{_gallery.RefreshHistory}";
-    public RelayCommand OpenFolder { get; }
-    public RelayCommand WallpaperSetup { get; }
-    private bool GalleryShown => _window.IsVisible && _window.WindowState != WindowState.Minimized;
-    public string GalleryMenuText => GalleryShown ? "_Hide to tray" : "_Open gallery";
     public RelayCommand Exit { get; }
-    public RelayCommand About { get; }
     public RelayCommand Update { get; }
     public bool IsInstalled => WindowsInstallation.IsInstalled;
+    internal bool ManualUpdateInProgress { get; private set; }
     public Version InstalledVersion => WindowsInstallation.CurrentVersion;
-    public string UpdateMenuText => "Chec_k for and install updates";
     public string? UpdateStatus
     {
         get => _maintenanceStage switch
@@ -59,10 +62,9 @@ internal sealed class AppMenuCommands : BaseViewModel
     /// <summary>
     /// Connects gallery, settings, update, and exit commands to the application windows.
     /// </summary>
-    public AppMenuCommands(App app, MainWindow window, MainViewModel gallery, WindowsInstallation installation,
-        ILogger<AppMenuCommands> logger, Func<ReleaseUpdates> createUpdater, INotificationService notifications)
+    protected GalleryCommands(MainViewModel gallery, WindowsInstallation installation,
+        ILogger logger, Func<ReleaseUpdates> createUpdater, INotificationService notifications)
     {
-        _app = app;
         _notifications = notifications;
         _installation = installation;
         if (installation.UpdateFailure is not null)
@@ -71,22 +73,10 @@ internal sealed class AppMenuCommands : BaseViewModel
         }
         _logger = logger;
         _createUpdater = createUpdater;
-        _window = window;
         _gallery = gallery;
         gallery.AllowManualBingCheck = () => AllowManualBingCheck(
-            WindowsBackgroundActivity.ReadNetworkCost().Metered, DialogOwner,
+            WindowsBackgroundActivity.ReadNetworkCost().Metered, DialogHandle,
             (handle, page) => Forms.TaskDialog.ShowDialog(handle, page));
-        ToggleGallery = new(() =>
-        {
-            if (GalleryShown)
-            {
-                app.HideGallery();
-            }
-            else
-            {
-                app.ShowWindow(window);
-            }
-        });
         Refresh = new(async () =>
         {
             if (!_exiting)
@@ -94,15 +84,14 @@ internal sealed class AppMenuCommands : BaseViewModel
                 await gallery.RefreshAsync(manual: true);
             }
         }, () => !_exiting && !gallery.IsRefreshing);
-        OpenFolder = new(app.OpenWallpapersFolder);
-        WallpaperSetup = new(() => app.ShowWallpaperSetup(), () => !_exiting);
-        window.IsVisibleChanged += (_, _) => RaisePropertyChanged(nameof(GalleryMenuText));
-        window.StateChanged += (_, _) => RaisePropertyChanged(nameof(GalleryMenuText));
         Exit = new(async () => await ExitAsync(), () => CanExit);
-        About = new(() => app.ShowWindow(app.Windows.OfType<AboutWindow>().FirstOrDefault() ?? new AboutWindow()));
         Update = new(async () => await UpdateAsync(automatic: false), CanManage);
         gallery.PropertyChanged += (_, args) =>
         {
+            if (args.PropertyName == nameof(MainViewModel.IsRefreshing))
+            {
+                Refresh.NotifyCanExecuteChanged();
+            }
             if (args.PropertyName is nameof(MainViewModel.RefreshStatus) or nameof(MainViewModel.IsRefreshing))
             {
                 RaisePropertyChanged(nameof(Status));
@@ -131,7 +120,7 @@ internal sealed class AppMenuCommands : BaseViewModel
         else
         {
             _nextCheck = DateTimeOffset.MinValue;
-            if (_backgroundCheck)
+            if (!ManualUpdateInProgress)
             {
                 _download?.Cancel();
             }
@@ -205,7 +194,14 @@ internal sealed class AppMenuCommands : BaseViewModel
         _logger.LogDebug("Maintenance stage changed to {Stage}.", stage);
         RaisePropertyChanged(nameof(Status));
         RaisePropertyChanged(nameof(UpdateStatus));
-        CommandManager.InvalidateRequerySuggested();
+        NotifyMenuCommands();
+    }
+
+    private void NotifyMenuCommands()
+    {
+        Refresh.NotifyCanExecuteChanged();
+        Exit.NotifyCanExecuteChanged();
+        Update.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -218,29 +214,25 @@ internal sealed class AppMenuCommands : BaseViewModel
             return;
         }
 
-        if (prepareExit is null)
+        if (prepareExit is null && !_exitPrompt.ShowTrayExit(HasUnsavedChanges, DialogHandle,
+            ReturnToSettings, (owner, page) => Forms.TaskDialog.ShowDialog(owner, page), () => _download?.Cancel()))
         {
-            var setup = _app.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault();
-            if (!_exitPrompt.ShowTrayExit(setup, _app.ShowWindow,
-                (handle, page) => Forms.TaskDialog.ShowDialog(handle, page), () => _download?.Cancel()))
-            {
-                RaisePropertyChanged(nameof(Status));
-                CommandManager.InvalidateRequerySuggested();
-                return;
-            }
+            RaisePropertyChanged(nameof(Status));
+            NotifyMenuCommands();
+            return;
         }
 
         _exiting = true;
-        CommandManager.InvalidateRequerySuggested();
+        NotifyMenuCommands();
         try
         {
             await _checkTask;
-            await _app.ExitAsync(prepareExit);
+            await ExitApplicationAsync(prepareExit);
         }
         catch
         {
             _exiting = false;
-            CommandManager.InvalidateRequerySuggested();
+            NotifyMenuCommands();
             throw;
         }
     }
@@ -260,7 +252,7 @@ internal sealed class AppMenuCommands : BaseViewModel
         SetMaintenanceStage(MaintenanceStage.Restarting);
         try
         {
-            _app.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault()?.Close();
+            CloseSettings();
             var startHidden = !GalleryShown;
             _logger.LogInformation("Restarting to install version {Version}. Start hidden: {StartHidden}.",
                 update.Version, startHidden);
@@ -286,7 +278,7 @@ internal sealed class AppMenuCommands : BaseViewModel
     {
         using var download = new CancellationTokenSource();
         _download = download;
-        _backgroundCheck = automatic;
+        ManualUpdateInProgress = !automatic;
         UpdateStatus = null;
         SetMaintenanceStage(MaintenanceStage.Checking);
         _logger.LogInformation("Checking for app updates. Automatic: {Automatic}.", automatic);
@@ -332,8 +324,8 @@ internal sealed class AppMenuCommands : BaseViewModel
         finally
         {
             _download = null;
-            _backgroundCheck = false;
             SetMaintenanceStage(null);
+            ManualUpdateInProgress = false;
         }
         return null;
     }
@@ -354,7 +346,7 @@ internal sealed class AppMenuCommands : BaseViewModel
                 cancellationToken.ThrowIfCancellationRequested();
                 continue;
             }
-            if (_app.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault() is not { NeedsAttention: true } setup)
+            if (WaitForSettingsAsync(cancellationToken) is not { } closed)
             {
                 return;
             }
@@ -362,7 +354,7 @@ internal sealed class AppMenuCommands : BaseViewModel
             ReportUpdate($"Update {update.Version} is ready. Dayward Gallery will restart when you close Settings.");
             SetMaintenanceStage(MaintenanceStage.WaitingForSettings);
             _logger.LogInformation("Verified update {Version}. Waiting for Settings to close.", update.Version);
-            await setup.WaitForCloseAsync(cancellationToken);
+            await closed;
         }
     }
 
@@ -415,25 +407,21 @@ internal sealed class AppMenuCommands : BaseViewModel
     }
 
     /// <summary>
-    /// Displays update feedback in Settings or through the active notification target.
+    /// Updates Settings and sends the same result to the active notification target.
     /// </summary>
     private void ReportUpdate(string message, bool warning = false)
     {
         UpdateStatus = message;
-        // Settings brings the result into view when the update button is on screen.
-        if (!_app.Windows.OfType<WallpaperSetupWindow>().Any(window => window.IsActive && window.IsUpdateButtonInView))
+        if (!ManualUpdateInProgress || !SettingsActive)
         {
             _notifications.Show(message, warning);
         }
     }
 
-    private Window? DialogOwner => _app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
-        ?? (GalleryShown ? _window : null);
-
     /// <summary>
     /// Requests permission before a manual Bing check on a metered connection.
     /// </summary>
-    internal static bool AllowManualBingCheck(bool metered, Window? owner,
+    internal static bool AllowManualBingCheck(bool metered, IntPtr? owner,
         Func<IntPtr, Forms.TaskDialogPage, Forms.TaskDialogButton> show)
     {
         if (!metered)
@@ -454,8 +442,7 @@ internal sealed class AppMenuCommands : BaseViewModel
         };
         page.Buttons.Add(local);
         page.Buttons.Add(check);
-        var handle = owner is null ? IntPtr.Zero : new WindowInteropHelper(owner).Handle;
-        return show(handle, page) == check;
+        return show(owner ?? IntPtr.Zero, page) == check;
     }
 
     /// <summary>
@@ -464,8 +451,14 @@ internal sealed class AppMenuCommands : BaseViewModel
     private bool ConfirmUninstall()
     {
         RaisePropertyChanged(nameof(Status));
-        CommandManager.InvalidateRequerySuggested();
-        var setup = _app.Windows.OfType<WallpaperSetupWindow>().FirstOrDefault();
+        NotifyMenuCommands();
+        return ConfirmUninstall(HasUnsavedChanges, ReturnToSettings,
+            page => Forms.TaskDialog.ShowDialog(DialogHandle, page));
+    }
+
+    internal static bool ConfirmUninstall(bool hasChanges, Action returnToSettings,
+        Func<Forms.TaskDialogPage, Forms.TaskDialogButton> show)
+    {
         var remove = new Forms.TaskDialogButton("&Uninstall");
         var edit = new Forms.TaskDialogButton("&Return to Settings");
         var cancel = Forms.TaskDialogButton.Cancel;
@@ -478,18 +471,17 @@ internal sealed class AppMenuCommands : BaseViewModel
             DefaultButton = cancel
         };
         page.Buttons.Add(remove);
-        if (setup?.ViewModel.HasChanges == true)
+        if (hasChanges)
         {
             page.Text += "\n\nYou have unsaved changes in Settings. Uninstalling will discard them.";
             page.Buttons.Add(edit);
         }
         page.Buttons.Add(cancel);
 
-        var handle = new WindowInteropHelper(DialogOwner ?? (Window?)setup ?? _window).Handle;
-        var choice = Forms.TaskDialog.ShowDialog(handle, page);
-        if (choice == edit && setup is not null)
+        var choice = show(page);
+        if (choice == edit)
         {
-            _app.ShowWindow(setup);
+            returnToSettings();
         }
         return choice == remove;
     }

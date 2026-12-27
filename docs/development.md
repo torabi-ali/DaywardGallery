@@ -4,14 +4,16 @@
 
 - Give Windows users a simple way to browse local photos and daily Bing wallpapers, set a
   desktop background, and choose a folder for a slideshow.
-- Demonstrate WPF and MVVM in a working app. Keep each feature easy to trace from its XAML
-  binding to the view model and the service that does the work.
+- Demonstrate WinUI 3 and MVVM in a working app. Keep each feature easy to trace from its controls
+  to the view model and the service that does the work.
 - Preserve existing features when simplifying the code. Use the automated tests and
   [Windows smoke checks](smoke-checks.md) to verify behavior.
 
 ## Build and run
 
 Build on Windows with the [.NET 10 SDK][dotnet-10], which the GitHub workflows also use.
+The app targets Windows SDK 26100. Keep the minimum build in both projects and the
+startup check in `Program.Main` at 19045 for Windows 10 22H2 compatibility.
 Debug and Release builds target Windows x64 and include the .NET 10 Desktop Runtime.
 The publish step bundles the app and runtime into one executable.
 
@@ -22,25 +24,29 @@ dotnet run --project .\src\DaywardGallery.csproj
 
 [Program.Main](../src/Program.cs) handles installation commands and calls
 [StartupExtensions](../src/Infrastructure/StartupExtensions.cs) to configure Serilog and register services.
-Startup loads settings, migrates SQLite, and applies the sign-in choice before WPF starts.
-[App](../src/App.xaml.cs) manages the windows and tray.
+Startup loads settings, migrates SQLite, and applies the sign-in choice before WinUI starts.
+[App](../src/App.cs) starts WinUI. [GalleryWindow](../src/Presentation/Gallery/GalleryWindow.Lifetime.cs) manages the windows and tray.
 
 The **DaywardGallery** launch profile runs **Dayward Gallery Dev** in Debug and Release.
 Without an environment setting, a source build runs **Dayward Gallery** and shares the
 installed app's settings, database, logs, and instance lock. It does not install itself.
 Only the published single-file executable can install the app. Each data folder allows one running instance.
+The bundle has a private runtime configuration with the `DaywardGallery.Published` switch.
+The adjacent Debug and Release outputs lack this switch. The installer, update helper and
+maintenance helper keep the switch after renaming or extraction.
+
 Launching the executable again without arguments asks that instance to show the gallery.
 An automatic launch at sign-in leaves the gallery hidden.
 
 `NotificationService` sends confirmations to the active gallery as in-app toasts. When the
-gallery is inactive, minimized, or hidden, it sends them through `TrayIcon` to Windows.
+gallery is inactive, minimized, or hidden, it sends them through `WindowsNotifications` to Windows.
 Manual refresh confirmations use the same text in both places. The active gallery shows
 warnings and empty-folder results inline and stays quiet during scheduled checks.
 The gallery tracks Bing warnings separately from the latest refresh error. A local scan,
 a folder error, or a paused check leaves the Bing warning suppressed. A successful Bing
 check or a folder change resets it. New downloads and manual results still get feedback.
-When Settings is active and the update button is in view, update results appear inline
-without a duplicate Windows notification.
+During a manual update check, Settings scrolls the result into view. When Settings is active,
+the app skips the duplicate Windows notification.
 
 The Windows target framework exposes `Windows.UI.Notifications` without a separate app runtime.
 On the first background notification, the app registers its name, icon, and URI protocol under
@@ -68,23 +74,77 @@ old folder in **Settings** to keep using it.
 Use a test Windows profile to verify sign-in, installation, and changes to the desktop wallpaper.
 [Windows smoke checks](smoke-checks.md)
 
-## Follow a WPF command
+### WinUI desktop and bundle checks
 
-1. In [App.xaml.cs](../src/App.xaml.cs), find `ShowWallpaperSetup`. It creates a new view model
-   each time a new Settings window opens. The gallery keeps one view model while it runs.
-2. [WallpaperSetupWindow](../src/Presentation/Settings/WallpaperSetupWindow.xaml.cs) sets its `DataContext`
-   to the view model. The [XAML](../src/Presentation/Settings/WallpaperSetupWindow.xaml) binds the folder
-   field to `WallpaperFolder` and the Save button to `SaveCommand`.
+The app uses unpackaged, self-contained WinUI 3. For an isolated local test, use a temporary
+development profile. Set `BasePath` to a test folder and disable `AutomaticBingDownloads`,
+`AutomaticUpdates` and `RunOnStartup` in its settings before launch.
+
+Use **Ctrl+F** to search and the source list to filter by All, Bing or Local. In a narrow
+window, switch between **List** and **Preview**. Select **Retry preview** after replacing
+an unreadable file. **Refresh** (F5 or Alt+R) also requests a Bing check. Use Alt+S to set
+the wallpaper, Alt+D to show the file and Alt+P for available Bing links and credits.
+
+Open **Settings** with Alt+E to choose a folder, configure downloads or follow the Windows
+slideshow instructions. Sign-in and update controls require an installed copy. Unsaved
+changes and an open picker defer update restarts until Settings closes. **About** shows
+the app license and third-party notices. Close hides the gallery.
+The right-click menu has its own WinUI window so it works while the gallery is hidden.
+Double-click to toggle the gallery or right-click for gallery, folder,
+Settings, About and exit commands. A second launch opens
+the existing window. Use `--sign-in` for hidden startup and `--open-dev-gallery`
+to simulate a development notification. WinUI converts pixel bounds to WPF units
+at the monitor's DPI and shares the WPF window names in `window-layout.json`.
+
+On an interactive Windows desktop, run `.\scripts\Test-WinUIGallery.ps1` from the repository
+root. It builds a separate Debug copy under `artifacts/winui-desktop`, generates local test
+photos and uses Windows UI Automation to check the gallery, Settings and About. It disables
+automatic downloads and checks wallpaper command availability without changing the desktop.
+The script checks accessible photo names and dates, damaged-image retry, folder picker
+cancellation and keyboard focus after an invalid save. It checks tray clicks, restore and exit.
+An offline refresh from the tray verifies that notification registration writes the correct logo.
+Also run the
+[manual checks](smoke-checks.md) for keyboard focus, Narrator, contrast, theme changes
+and reduced animation.
+
+After switching from a WPF checkout, run `dotnet clean` for both Debug and Release to clear stale XAML build files.
+`Publish-Windows.ps1` checks the bundle and the Release source build automatically.
+To repeat individual checks, use the commands below. Build Debug first for the Debug check.
+
+```powershell
+dotnet test .\DaywardGallery.slnx --no-build --filter "FullyQualifiedName~WindowsInstallationTests|FullyQualifiedName~ReleaseUpdatesTests"
+.\scripts\Test-PublishMode.ps1 -Executable .\artifacts\windows\DaywardGallery.exe
+.\scripts\Test-PublishMode.ps1 -Executable .\src\bin\Debug\DaywardGallery.exe -SourceBuild
+.\scripts\Test-PublishMode.ps1 -Executable .\src\bin\Release\DaywardGallery.exe -SourceBuild
+```
+
+The script sets `DOTNET_ENVIRONMENT=Development` and runs `--verify-publish`. A published
+EXE must return zero under all three file names. The script checks that the bundle extracts
+`Microsoft.WinUI.dll` beside the app assembly. It reports the bundle size and
+the files extracted on the first launch in a temporary directory. A source build returns
+one. The probe exits before Windows registration or UI startup. The WinUI package requires
+full extraction for native DLL resolution. SDK 11 reports NETSDK1244 for this setting.
+
+## Follow a WinUI command
+
+1. In [GalleryWindow.Dialogs.cs](../src/Presentation/Gallery/GalleryWindow.Dialogs.cs), `OpenSettings` creates
+   a draft view model and a `SettingsSession` for each new window.
+2. `CreateSettings` copies edits into `WallpaperFolder` and connects **Save** to `SaveCommand`.
 3. [WallpaperSetupViewModel](../src/Presentation/Settings/WallpaperSetupViewModel.cs) keeps the text as typed.
    For an edited path, `FolderSetting` trims surrounding whitespace and removes a pair of double
    quotes from File Explorer. `HasFolder` disables **Save**, **Open folder**, **Copy folder path**, and
-   **Open Windows Background settings** if the result is blank. **Save** also requires an edit
+   **Open Background settings** if the result is blank. **Save** also requires an edit
    or a sign-in retry. Reversing all edits disables Save unless a retry is pending.
-4. On **Save**, the view model validates a new folder and creates it if necessary. It passes
+   When a change affects a command, the view model calls `RelayCommand.NotifyCanExecuteChanged()`
+   so bound controls check availability immediately, even without keyboard or mouse input.
+4. **Save**, **Open folder** and **Copy folder path** check the folder off the UI thread.
+   The window disables edits during the check and ignores the result if you close Settings.
+   **Save** creates a new folder if necessary and passes
    changed preferences to [ISettingService.SaveData](../src/Services/Settings/ISettingService.cs). If the folder
-   or the automatic Bing download preference changes, the callback in `ShowWallpaperSetup`
+   or the automatic Bing download preference changes, the callback in `OpenSettings`
    starts a gallery refresh.
 5. The window shows `FolderError` below the path and `Status` above **Save** and **Cancel**.
+   A folder error returns focus to the path and scrolls the error into view.
    After a successful save, the window handles `CloseRequested` and closes.
 
 ## Automated tests
@@ -109,18 +169,17 @@ Mirror the source folder under `tests/`. Name each test file `<SourceFile>Tests.
 `DaywardGallery.Tests.Services.Settings`. Keep shared test helpers in `tests/Infrastructure/`.
 
 - Wallpaper tests cover Bing checks, downloads, index changes, paging, selection, and file actions.
-  [WallpaperImageTests](../tests/Presentation/Gallery/WallpaperImageTests.cs) checks thumbnail size,
-  frozen bitmaps, file access after decoding, and missing or damaged files.
+- [DisplayFormatterTests](../tests/Presentation/Common/DisplayFormatterTests.cs) covers relative dates
+  and localized file sizes.
 - [StartupExtensionsTests](../tests/Infrastructure/StartupExtensionsTests.cs) covers environment
   selection and logging. [SettingServiceTests](../tests/Services/Settings/SettingServiceTests.cs)
   covers defaults, overrides, and recovery after a failed load or save.
   [WallpaperSetupViewModelTests](../tests/Presentation/Settings/WallpaperSetupViewModelTests.cs)
   covers folder input, validation, copying, and saving.
-- [TrayMenuTests](../tests/Presentation/Tray/TrayMenuTests.cs) checks the **Exit** row height and
-  the size and alignment of its icon at five display scales from 100% to 200%.
+- [TrayIconTests](../tests/Infrastructure/Windows/TrayIconTests.cs) checks status text and tooltip length.
 - Update and installer tests cover release selection, download verification, and rollback.
 
-Use the [manual smoke checks](smoke-checks.md) for tray interaction, WPF bindings, registry and
+Use the [manual smoke checks](smoke-checks.md) for tray interaction, WinUI controls, registry and
 shortcut changes, the desktop wallpaper, and the installed update process.
 
 ## Visual Studio Code
@@ -149,7 +208,7 @@ method again. Check **Output** > **.NET Hot Reload** for diagnostics.
 
 To run without the debugger, select **Tasks: Run Task** > **Watch DaywardGallery**.
 Stop any previous app session first. Save a supported C# edit to apply it.
-The task also watches WPF XAML files. Use **Ctrl+R** in the task terminal to rebuild and
+Use **Ctrl+R** in the task terminal to rebuild and
 restart if a change does not appear. Use **Ctrl+C** to stop the task.
 
 To debug the running app, select **Attach to DaywardGallery** and pick the development
@@ -161,30 +220,16 @@ These sRGB colors come from the 256 × 256 image in [logo.ico](../src/Resources/
 
 | Color | Hex | Use |
 | --- | --- | --- |
-| Sky blue | `#005CF8` | Sky and left edge of the action button |
-| Ridge teal | `#03788A` | Distant hill and right edge of the action button |
+| Sky blue | `#005CF8` | Sky |
+| Ridge teal | `#03788A` | Distant hill |
 | Deep blue | `#00119F` | Foreground hill |
 | Turquoise | `#0DE4DF` | Photo behind the landscape |
 | Sunrise orange | `#FA8144` | Top of the sun |
 | Sunlight gold | `#FBCF31` | Center of the sun |
 
-**Set as wallpaper** and the Settings **Save** button share the
-`DaywardActionBrush` gradient in [ApplicationStyles.xaml](../src/Presentation/Styles/ApplicationStyles.xaml).
-White text has at least 5:1 contrast across the gradient.
-The selected row uses the same gradient for its vertical marker.
-Keep the area around photos neutral.
-
-`ThemeMode="System"` in [App.xaml](../src/App.xaml) lets WPF follow the Windows app mode.
-[TrayIcon](../src/Infrastructure/Windows/TrayIcon.cs) keeps one icon until exit. It shows
-the app name and `AppMenuCommands.Status` in the tooltip, up to 127 characters. Changes to
-power or network settings alone do not refresh the tooltip.
-
-`TrayIcon` creates a new menu each time it opens
-because a closed tray menu has no parent window to refresh its theme resources.
-`App.xaml` loads `ApplicationStyles.xaml` for the whole app. Its `DaywardActionButton` style
-uses the gradient outside contrast themes. Each window and the tray menu load
-[WindowStyles.xaml](../src/Presentation/Styles/WindowStyles.xaml) for text and icons. Use Fluent colors for hover,
-pressed, and disabled states and for contrast themes.
+WinUI controls use system theme resources. A Windows Forms `NotifyIcon` sends clicks
+to the [WinUI tray menu](../src/Presentation/Gallery/GalleryWindow.Tray.cs).
+[TrayIcon](../src/Infrastructure/Windows/TrayIcon.cs) limits its tooltip to 127 characters.
 
 ## Window layout
 
@@ -196,18 +241,8 @@ Positions use WPF units relative to the monitor's work area. On startup, the app
 to that area. If the saved monitor is missing, it centers the window on the screen with the pointer.
 To reset the layout, exit the app and rename `window-layout.json`.
 
-The [gallery window](../src/Presentation/Gallery/MainWindow.xaml.cs) stacks the list above the preview
-when the window is narrow or tall enough to show two full rows above the preview. If the
-stack has less than 376 device-independent units of height after the refresh warning, the
-gallery shows one pane at a time. Keep the list arranged with `Visibility.Hidden` to preserve
-its scroll position. The refresh warning and recovery actions stay outside both panes.
-The gallery uses a minimum target size of 40 × 40 WPF units for the library toolbar,
-Show in folder and Photo source. The Refresh tooltip and screen reader help text
-show current activity and history. In the stacked layout, brief messages replace the heading.
-The search icon opens the source filter. The arrow beside a Bing title opens **Photo source**.
-Keep access keys and accessible names on icon buttons.
-Use `ScrollableText` for read-only captions and messages that need keyboard focus only when
-the text overflows.
+The [gallery window](../src/Presentation/Gallery/GalleryWindow.cs) uses two columns.
+Below 680 effective pixels, **List** and **Preview** switch between panes.
 
 ## Application settings
 
@@ -264,6 +299,10 @@ Startup reports a settings error if a value has the wrong JSON type.
 
 ## Gallery scans and image loading
 
+The gallery starts refreshes on the UI thread. The view model awaits each database operation
+in sequence and resumes on the UI thread to update bound collections. Exit cancels the
+refresh and waits for it to finish before the app releases the database.
+
 The gallery scans the selected folder on startup and after folder changes. It also scans every
 five minutes unless Windows Energy Saver is on.
 Select **Refresh** in the gallery or tray, or press **F5** or **Alt+R**. Each action
@@ -294,7 +333,7 @@ Refresh keeps the selected path in the same folder. If it disappears, the galler
 same row or the new last row. The window keeps the top row stable when it adds a page.
 
 `ImageInfo.DisplayDate` uses the Bing publication date when available and the local file
-modification date otherwise. [PhotoDateConverter](../src/Presentation/Gallery/PhotoDateConverter.cs)
+modification date otherwise. [DisplayFormatter](../src/Presentation/Common/DisplayFormatter.cs)
 shows **Today**, **Yesterday** or the local short date in the list. The gallery updates
 the current date when it becomes visible and on each one-second file check. The preview
 and the accessible name of each row use the long date.
@@ -303,12 +342,15 @@ The gallery centers the preview with `Stretch="UniformToFill"`. The viewport cli
 overflow at its rounded edges. **Set as wallpaper** uses the original file.
 
 [WallpaperImage](../src/Presentation/Gallery/WallpaperImage.cs) decodes images off the UI thread.
-One full-size preview and two 152-pixel-wide thumbnails can decode at the same time.
+One full-size preview and two 160-pixel-wide thumbnails can decode at the same time.
+If the selected row already has a thumbnail for the same photo, the gallery displays
+it while the full preview loads. It replaces the thumbnail without fading from blank
+and clears it if the full decode fails. The gallery keeps no separate thumbnail cache.
 The preview uses the decoded bitmap dimensions and the length of the same file stream.
 It formats the size with the current culture and decimal units (1 kB = 1,000 bytes).
 The details clear when the preview reloads and appear only after a successful decode.
-The control loads each bitmap into memory, freezes it for use on the UI thread, and closes
-the file. It ignores results from earlier requests when the selection changes, WPF reuses
+The control awaits `BitmapDecoder` and `SoftwareBitmapSource.SetBitmapAsync` and closes the file.
+It ignores results from earlier requests when the selection changes, WinUI reuses
 a row, or the gallery hides. Only the full-size preview can enable **Set as wallpaper**.
 
 The view reports the load state to `MainViewModel`, which ignores results for an old selection.
@@ -352,7 +394,7 @@ Before each automatic archive or image request, the downloader checks Energy Sav
 cost of the default Internet connection. It pauses if Energy Saver is on, the cost is metered,
 unknown or pending, or Windows reports no network. If the cost API is unsupported or inaccessible,
 the normal schedule applies. **Refresh** or **Retry Bing** bypasses the schedule and
-Energy Saver. After the folder scan, `AppMenuCommands` checks the current network cost.
+Energy Saver. After the folder scan, `GalleryCommands` checks the current network cost.
 On metered connections, only **Check Bing** allows the downloader to run. The default
 **Refresh folder only** and dismissal leave the Bing check state unchanged. The gallery
 and tray disable **Refresh** while a scan runs.
@@ -372,6 +414,13 @@ name in place. A folder change keeps previously downloaded photos in their origi
 
 SQLite stores each downloaded photo's complete archive entry with its requested market and the
 URL of the saved JPEG. The gallery shows the title, caption, photo credit, and publication date.
+If the regional title is blank or `Info`, the downloader checks up to two `en-GB` archive pages
+for matching photos from the last 15 publication dates. It matches the photo name in Bing's
+`urlbase` before the market suffix because publication dates can differ. The app saves the UK
+title separately and keeps the original photo, archive entry, and credit. The database migration
+adds a nullable `FallbackTitle` column automatically. If no title is available, the gallery uses
+the saved caption without the photographer credit, then the filename. A failed UK lookup does
+not fail the regional download.
 **Photo source** contains the available Bing links and **Copy copyright text**.
 This command copies the caption and credit as plain text. It is disabled if Bing omits the copyright text.
 
@@ -401,9 +450,16 @@ Serilog writes `DaywardGallery_YYYYMMDD.log` to `%LOCALAPPDATA%\DaywardGallery\L
 Production environment. Both Debug and Release development builds use `%LOCALAPPDATA%\DaywardGallery.Dev\Logs`.
 Serilog starts a new file each day or when the file reaches 100 MiB.
 It keeps the seven most recent text logs. This limit excludes older `.jsonl` logs, which
-remain in their original folders. Each entry includes the time, level, thread ID,
-source and message. Only the startup message includes the environment (`Development`
+remain in their original folders. Each entry includes the local date, time, UTC offset,
+level, thread ID, source and message. The last three fields hold the event ID and name,
+trace ID and span ID when available. Only the startup message includes the environment (`Development`
 or `Production`). Check for local paths before sharing a log.
+
+Each gallery refresh starts a .NET activity. Search for its trace ID to follow the folder
+scan and Bing check across threads. The completion event records elapsed milliseconds,
+photo count, refresh mode and Bing result. A completed scan can include a failed Bing
+check. Cancellation and refresh errors have separate events. Serilog writes local text
+files. The app does not send logs to an OpenTelemetry collector.
 
 The embedded `appsettings.json` sets the default level to `Information`.
 The [development settings](#application-settings) enable `Debug` for app code.
@@ -484,7 +540,7 @@ of the new version clears the record.
 **Installed apps** and **Programs and Features** both run the registered executable with
 `--uninstall`. If the app is running,
 [GalleryActivation](../src/Infrastructure/Windows/GalleryActivation.cs) forwards the request
-to [AppMenuCommands.UninstallAsync](../src/Presentation/AppMenuCommands.cs).
+to [GalleryCommands.UninstallAsync](../src/Presentation/GalleryCommands.cs).
 The tray menu has no uninstall action. With unsaved edits, the dialog offers **Return to Settings**.
 A pending restart waits for the decision. Canceling the dialog keeps the update in progress.
 
@@ -504,7 +560,8 @@ settings changes compatible with the previous release.
 
 In VS Code, select **Tasks: Run Task** > **Publish DaywardGallery (Windows x64)**. This task and
 GitHub Actions run [`Publish-Windows.ps1`](../scripts/Publish-Windows.ps1) to package the app and
-verify the installer metadata. To run it from the repository root, use PowerShell.
+verify the installer metadata. The script also checks that the bundle runs in production
+mode and the Release source build stays in source mode. To run it from the repository root, use PowerShell.
 
 ```powershell
 .\scripts\Publish-Windows.ps1
@@ -513,7 +570,10 @@ verify the installer metadata. To run it from the repository root, use PowerShel
 The publish settings in [DaywardGallery.csproj](../src/DaywardGallery.csproj) produce one
 self-contained Windows x64 installer at `artifacts\windows\DaywardGallery.exe`.
 Compression reduces download size but can increase packaging and startup time.
-Release publishes use ReadyToRun to compile code ahead of time. This can reduce
+Release publishes use ReadyToRun for ahead-of-time (AOT) compilation.
+The publish script checks the ReadyToRun header in `DaywardGallery.dll` extracted
+from the installer. This catches releases that accidentally disable AOT.
+ReadyToRun can reduce
 startup work but increases publish time and can make the installer larger.
 The SDK compiles assemblies separately and skips `Microsoft.Windows.SDK.NET.dll`
 to limit installer size. The app still uses the .NET runtime and JIT compiler.
@@ -538,7 +598,7 @@ With `-InstallerPath`, it also checks the metadata shown in File Explorer under 
 When you change a bundled dependency or the Windows runtime, check the published files against
 the [third-party notices](../THIRD-PARTY-NOTICES.txt). The .NET runtime pack supplies its
 `LICENSE.TXT` and `THIRD-PARTY-NOTICES.TXT`. The app embeds the project license and the notices
-so users can read them offline from **More > About Dayward Gallery…** in the tray menu.
+so users can read them offline from **About** in the tray menu.
 
 ### GitHub Actions
 

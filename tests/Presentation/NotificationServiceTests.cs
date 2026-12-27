@@ -12,17 +12,18 @@ public class NotificationServiceTests
     public void ShowChecksGalleryStateForEachMessageAndPreservesWarnings()
     {
         var active = true;
-        List<string> toasts = [];
+        List<(string Message, bool Warning)> toasts = [];
         List<(string Message, bool Warning)> windows = [];
-        var service = new NotificationService(() => active, toasts.Add,
+        var service = new NotificationService(() => active, (message, warning) => toasts.Add((message, warning)),
             (message, warning) => windows.Add((message, warning)));
 
         service.Show("Wallpaper set.");
+        service.Show("Update failed.", warning: true);
         active = false;
         service.Show("Update failed.", warning: true);
         service.Show("Update ready.");
 
-        Assert.AreEqual("Wallpaper set.", toasts.Single());
+        CollectionAssert.AreEqual(new[] { ("Wallpaper set.", false), ("Update failed.", true) }, toasts);
         CollectionAssert.AreEqual(new[] { ("Update failed.", true), ("Update ready.", false) }, windows);
     }
 
@@ -34,7 +35,7 @@ public class NotificationServiceTests
     {
         var active = true;
         List<(string Message, bool Warning)> windows = [];
-        var service = new NotificationService(() => active, _ => Assert.Fail("Unexpected toast."),
+        var service = new NotificationService(() => active, (_, _) => Assert.Fail("Unexpected toast."),
             (message, warning) => windows.Add((message, warning)));
 
         service.ShowBackgroundRefresh("Wallpapers checked.", false);

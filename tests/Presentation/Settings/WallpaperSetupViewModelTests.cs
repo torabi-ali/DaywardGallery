@@ -9,6 +9,57 @@ public class WallpaperSetupViewModelTests
 {
     private int _closeRequests;
 
+    [TestMethod]
+    public async Task ClosingDuringFolderCheckPreventsDuplicateActionsAndLateSave()
+    {
+        using var workspace = new TestWorkspace();
+        var saved = new ApplicationSettings { BasePath = workspace.DirectoryPath };
+        var draft = CreateSetup(new StubSettingService(), saved);
+        var session = new SettingsSession(draft);
+        draft.WallpaperFolder = workspace.GetPath("Photos");
+        var checking = false;
+        draft.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(draft.IsCheckingFolder) && draft.IsCheckingFolder)
+            {
+                checking = true;
+                Assert.IsFalse(draft.SaveCommand.CanExecute(null));
+                Assert.IsFalse(draft.OpenFolderCommand.CanExecute(null));
+                Assert.IsFalse(draft.CopyPathCommand.CanExecute(null));
+                draft.CopyPathCommand.Execute(null);
+                session.Close();
+            }
+        };
+
+        draft.SaveCommand.Execute(null);
+        await draft.FolderAction;
+        Assert.IsTrue(checking);
+        Assert.IsFalse(draft.IsCheckingFolder);
+        Assert.AreEqual(workspace.DirectoryPath, saved.BasePath);
+        Assert.AreEqual(0, _closeRequests);
+    }
+
+    [TestMethod]
+    public void EditingSettingsNotifiesBoundCommandsWithoutKeyboardOrMouseInput()
+    {
+        using var workspace = new TestWorkspace();
+        var saved = new ApplicationSettings { BasePath = workspace.DirectoryPath };
+        var draft = CreateSetup(new SettingService(workspace.GetPath("appsettings.json"), saved), saved);
+        var saveEnabled = false;
+        var copyEnabled = true;
+        draft.SaveCommand.CanExecuteChanged += (_, _) => saveEnabled = draft.SaveCommand.CanExecute(null);
+        draft.CopyPathCommand.CanExecuteChanged += (_, _) => copyEnabled = draft.CopyPathCommand.CanExecute(null);
+
+        draft.AutomaticUpdates = !saved.AutomaticUpdates;
+        Assert.IsTrue(saveEnabled);
+        draft.WallpaperFolder = " ";
+        Assert.IsFalse(saveEnabled);
+        Assert.IsFalse(copyEnabled);
+        draft.WallpaperFolder = saved.BasePath;
+        Assert.IsTrue(copyEnabled);
+        Assert.IsTrue(saveEnabled);
+    }
+
     /// <summary>
     /// Creates a settings store with production defaults in the test directory.
     /// </summary>
@@ -66,7 +117,7 @@ public class WallpaperSetupViewModelTests
     /// Verifies that saving reaches disk before settings take effect and the window closes.
     /// </summary>
     [TestMethod]
-    public void SavePersistsEditsBeforeApplyingAndClosing()
+    public async Task SavePersistsEditsBeforeApplyingAndClosing()
     {
         using var workspace = new TestWorkspace();
         var service = CreateService(workspace);
@@ -88,6 +139,7 @@ public class WallpaperSetupViewModelTests
         viewModel.RunOnStartup = false;
 
         viewModel.SaveCommand.Execute(null);
+        await viewModel.FolderAction;
 
         Assert.AreSame(savedSettings, applied);
         Assert.AreEqual(folder, savedSettings.BasePath);
@@ -101,7 +153,7 @@ public class WallpaperSetupViewModelTests
     /// Checks that changing Bing downloads alone preserves the application update preference.
     /// </summary>
     [TestMethod]
-    public void SavingOnlyTheBingChoicePreservesAppUpdates()
+    public async Task SavingOnlyTheBingChoicePreservesAppUpdates()
     {
         using var workspace = new TestWorkspace();
         var service = CreateService(workspace);
@@ -111,6 +163,7 @@ public class WallpaperSetupViewModelTests
         draft.AutomaticBingDownloads = false;
         Assert.IsTrue(draft.HasChanges);
         draft.SaveCommand.Execute(null);
+        await draft.FolderAction;
 
         Assert.IsFalse(settings.AutomaticBingDownloads);
         Assert.AreEqual(settings, LoadSettings(workspace));
@@ -122,7 +175,7 @@ public class WallpaperSetupViewModelTests
     /// Verifies that update scheduling changes only after the new preference is saved.
     /// </summary>
     [TestMethod]
-    public void SavingOnlyTheUpdateChoiceAppliesItAfterPersistence()
+    public async Task SavingOnlyTheUpdateChoiceAppliesItAfterPersistence()
     {
         using var workspace = new TestWorkspace();
         var service = CreateService(workspace);
@@ -137,11 +190,13 @@ public class WallpaperSetupViewModelTests
         Assert.IsTrue(viewModel.AutomaticUpdates);
         viewModel.AutomaticUpdates = false;
         viewModel.SaveCommand.Execute(null);
+        await viewModel.FolderAction;
 
         var reopened = CreateSetup(service, LoadSettings(workspace), applyStartup: _ => { }, updatesChanged: applied.Add);
         Assert.IsFalse(reopened.AutomaticUpdates);
         reopened.AutomaticUpdates = true;
         reopened.SaveCommand.Execute(null);
+        await reopened.FolderAction;
         Assert.IsTrue(LoadSettings(workspace).AutomaticUpdates);
         CollectionAssert.AreEqual(new[] { false, true }, applied);
     }
@@ -152,7 +207,7 @@ public class WallpaperSetupViewModelTests
     [TestMethod]
     [DataRow("{ \"ApplicationSettings\": ", false, DisplayName = "Malformed JSON")]
     [DataRow("{}", true, DisplayName = "Locked settings file")]
-    public void SaveFailureLeavesTheDraftOpen(string originalContents, bool lockFile)
+    public async Task SaveFailureLeavesTheDraftOpen(string originalContents, bool lockFile)
     {
         using var workspace = new TestWorkspace();
         var settingsPath = workspace.GetPath("appsettings.json");
@@ -168,6 +223,7 @@ public class WallpaperSetupViewModelTests
         viewModel.RunOnStartup = false;
 
         viewModel.SaveCommand.Execute(null);
+        await viewModel.FolderAction;
 
         StringAssert.Contains(viewModel.Status, "Could not save settings");
         Assert.IsTrue(viewModel.SaveCommand.CanExecute(null));
@@ -182,7 +238,7 @@ public class WallpaperSetupViewModelTests
     /// Verifies that an offline photo folder does not block disabling updates.
     /// </summary>
     [TestMethod]
-    public void CanDisableUpdatesWhenTheExistingPhotoFolderIsUnavailable()
+    public async Task CanDisableUpdatesWhenTheExistingPhotoFolderIsUnavailable()
     {
         using var workspace = new TestWorkspace();
         var service = CreateService(workspace);
@@ -194,6 +250,7 @@ public class WallpaperSetupViewModelTests
         viewModel.AutomaticUpdates = false;
         Assert.IsTrue(viewModel.HasChanges);
         viewModel.SaveCommand.Execute(null);
+        await viewModel.FolderAction;
 
         Assert.AreEqual(1, _closeRequests);
         Assert.IsFalse(viewModel.HasChanges);
@@ -229,7 +286,7 @@ public class WallpaperSetupViewModelTests
     /// Verifies that saving an inaccessible new folder leaves prior settings intact.
     /// </summary>
     [TestMethod]
-    public void SaveWithAnUnavailableWallpaperFolderKeepsExistingSettings()
+    public async Task SaveWithAnUnavailableWallpaperFolderKeepsExistingSettings()
     {
         using var workspace = new TestWorkspace();
         var wallpaperPath = workspace.GetPath("Wallpapers");
@@ -239,9 +296,11 @@ public class WallpaperSetupViewModelTests
         viewModel.WallpaperFolder = wallpaperPath;
 
         viewModel.CopyPathCommand.Execute(null);
+        await viewModel.FolderAction;
         StringAssert.Contains(viewModel.FolderError, "A file already uses this path.");
 
         viewModel.SaveCommand.Execute(null);
+        await viewModel.FolderAction;
 
         StringAssert.Contains(viewModel.FolderError, "A file already uses this path.");
         Assert.AreEqual(workspace.DirectoryPath, savedSettings.BasePath);
@@ -257,7 +316,7 @@ public class WallpaperSetupViewModelTests
     [DataRow(true, false)]
     [DataRow(false, true)]
     [DataRow(true, true)]
-    public void HandoffKeepsEditsPendingUntilSaveOrCancel(bool launchFails, bool save)
+    public async Task HandoffKeepsEditsPendingUntilSaveOrCancel(bool launchFails, bool save)
     {
         using var workspace = new TestWorkspace();
         var service = CreateService(workspace);
@@ -314,6 +373,7 @@ public class WallpaperSetupViewModelTests
         if (save)
         {
             viewModel.SaveCommand.Execute(null);
+            await viewModel.FolderAction;
 
             Assert.IsTrue(Directory.Exists(folder));
             Assert.AreEqual(original with
@@ -340,7 +400,7 @@ public class WallpaperSetupViewModelTests
     /// Checks that a failed sign-in change can be retried after preferences are saved.
     /// </summary>
     [TestMethod]
-    public void SaveReportsPartialStartupFailureAndAllowsRetry()
+    public async Task SaveReportsPartialStartupFailureAndAllowsRetry()
     {
         using var workspace = new TestWorkspace();
         var service = CreateService(workspace);
@@ -356,6 +416,7 @@ public class WallpaperSetupViewModelTests
         viewModel.RunOnStartup = true;
 
         viewModel.SaveCommand.Execute(null);
+        await viewModel.FolderAction;
 
         Assert.AreEqual("Settings saved. Windows could not change the sign-in setting. Select Save to try again.",
             viewModel.Status);
@@ -369,6 +430,7 @@ public class WallpaperSetupViewModelTests
         StringAssert.Contains(viewModel.Status, "Select Save to try again.");
 
         viewModel.SaveCommand.Execute(null);
+        await viewModel.FolderAction;
 
         Assert.AreEqual(2, attempts);
         Assert.IsFalse(viewModel.SaveCommand.CanExecute(null));
@@ -379,7 +441,7 @@ public class WallpaperSetupViewModelTests
     /// Verifies that Open Folder uses an existing draft path without saving changes.
     /// </summary>
     [TestMethod]
-    public void OpenFolderUsesOnlyAnExistingDraftDirectoryWithoutSaving()
+    public async Task OpenFolderUsesOnlyAnExistingDraftDirectoryWithoutSaving()
     {
         using var workspace = new TestWorkspace();
         var saved = new ApplicationSettings { BasePath = workspace.DirectoryPath };
@@ -388,10 +450,12 @@ public class WallpaperSetupViewModelTests
         var path = workspace.GetPath("New folder");
         draft.WallpaperFolder = $"\"{path}\"";
         draft.OpenFolderCommand.Execute(null);
+        await draft.FolderAction;
         Assert.IsNotNull(draft.FolderError);
         Assert.IsFalse(Directory.Exists(path));
         Directory.CreateDirectory(path);
         draft.OpenFolderCommand.Execute(null);
+        await draft.FolderAction;
         Assert.IsNull(draft.FolderError);
         CollectionAssert.AreEqual(new[] { path }, opened);
         Assert.AreEqual(workspace.DirectoryPath, saved.BasePath);
@@ -402,7 +466,7 @@ public class WallpaperSetupViewModelTests
     /// Checks that copying expands the draft path without committing the edit.
     /// </summary>
     [TestMethod]
-    public void CopyExpandsTheDraftPathAndKeepsItUnsaved()
+    public async Task CopyExpandsTheDraftPathAndKeepsItUnsaved()
     {
         using var workspace = new TestWorkspace();
         var savedSettings = new ApplicationSettings { BasePath = workspace.DirectoryPath };
@@ -412,6 +476,7 @@ public class WallpaperSetupViewModelTests
         viewModel.WallpaperFolder = @"%SystemRoot%\Wallpapers";
 
         viewModel.CopyPathCommand.Execute(null);
+        await viewModel.FolderAction;
 
         var expectedPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Wallpapers");
         Assert.AreEqual(expectedPath, copiedPath);
@@ -424,7 +489,7 @@ public class WallpaperSetupViewModelTests
     /// Verifies clipboard retry and cancellation without creating the proposed folder.
     /// </summary>
     [TestMethod]
-    public void CopyCanRetryAfterClipboardFailureAndCancelWithoutCreatingTheFolder()
+    public async Task CopyCanRetryAfterClipboardFailureAndCancelWithoutCreatingTheFolder()
     {
         using var workspace = new TestWorkspace();
         var savedSettings = new ApplicationSettings { BasePath = workspace.DirectoryPath };
@@ -442,9 +507,11 @@ public class WallpaperSetupViewModelTests
         viewModel.WallpaperFolder = $"\"{folder}\"";
 
         viewModel.CopyPathCommand.Execute(null);
+        await viewModel.FolderAction;
 
         StringAssert.Contains(viewModel.Status, "Could not copy the path");
         viewModel.CopyPathCommand.Execute(null);
+        await viewModel.FolderAction;
         Assert.AreEqual(folder, copied);
         Assert.AreEqual(copied, viewModel.FullFolderPath);
         viewModel.CancelCommand.Execute(null);
@@ -457,7 +524,7 @@ public class WallpaperSetupViewModelTests
     /// Checks that copied Explorer quotes are stripped before copying or saving a path.
     /// </summary>
     [TestMethod]
-    public void ExplorerQuotesAreRemovedBeforeCopyingAndSavingTheFolder()
+    public async Task ExplorerQuotesAreRemovedBeforeCopyingAndSavingTheFolder()
     {
         using var workspace = new TestWorkspace();
         var service = CreateService(workspace);
@@ -468,10 +535,12 @@ public class WallpaperSetupViewModelTests
         setup.WallpaperFolder = $"  \"{folder}\"  ";
 
         setup.CopyPathCommand.Execute(null);
+        await setup.FolderAction;
 
         Assert.AreEqual(folder, copied);
         Assert.AreEqual(workspace.DirectoryPath, settings.BasePath);
         setup.SaveCommand.Execute(null);
+        await setup.FolderAction;
         Assert.AreEqual(folder, LoadSettings(workspace).BasePath);
         Assert.IsTrue(Directory.Exists(folder));
     }
@@ -480,7 +549,7 @@ public class WallpaperSetupViewModelTests
     /// Verifies that empty and relative paths cannot replace the saved folder.
     /// </summary>
     [TestMethod]
-    public void BlankAndRelativeFolderDraftsCannotBeSaved()
+    public async Task BlankAndRelativeFolderDraftsCannotBeSaved()
     {
         var savedSettings = new ApplicationSettings { BasePath = "legacy-relative-path" };
         var viewModel = CreateSetup(new StubSettingService(), savedSettings);
@@ -497,13 +566,16 @@ public class WallpaperSetupViewModelTests
         viewModel.WallpaperFolder = "C:\\bad\0path";
         Assert.IsNull(viewModel.FullFolderPath);
         viewModel.CopyPathCommand.Execute(null);
+        await viewModel.FolderAction;
         Assert.IsNotNull(viewModel.FolderError);
         viewModel.WallpaperFolder = "new-relative-path";
         Assert.IsNull(viewModel.FolderError);
         Assert.IsNull(viewModel.FullFolderPath);
         viewModel.CopyPathCommand.Execute(null);
+        await viewModel.FolderAction;
         StringAssert.Contains(viewModel.FolderError, "Enter a full folder path");
         viewModel.SaveCommand.Execute(null);
+        await viewModel.FolderAction;
 
         StringAssert.Contains(viewModel.FolderError, "Enter a full folder path");
         Assert.AreEqual("legacy-relative-path", savedSettings.BasePath);
@@ -514,7 +586,7 @@ public class WallpaperSetupViewModelTests
     /// Checks that reset restores editable defaults and preserves other values across reload.
     /// </summary>
     [TestMethod]
-    public void ResetOnlyChangesVisiblePreferencesAndPreservesCustomSettingsOnReload()
+    public async Task ResetOnlyChangesVisiblePreferencesAndPreservesCustomSettingsOnReload()
     {
         using var workspace = new TestWorkspace();
         var path = workspace.GetPath("appsettings.json");
@@ -557,6 +629,7 @@ public class WallpaperSetupViewModelTests
         var retry = CreateSetup(service, saved, applyStartup: _ => { });
         retry.ResetCommand.Execute(null);
         retry.SaveCommand.Execute(null);
+        await retry.FolderAction;
 
         var expected = defaults with { InitialLoadingImageCount = 25 };
         Assert.AreEqual(expected, saved);

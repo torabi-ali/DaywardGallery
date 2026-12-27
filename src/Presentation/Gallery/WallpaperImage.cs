@@ -1,154 +1,100 @@
 using System.Runtime.InteropServices;
-using System.Security;
-using System.Windows.Controls;
-using System.Windows.Media.Imaging;
 using DaywardGallery.Data.Models;
+using DaywardGallery.Presentation.Common;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Graphics.Imaging;
+using Windows.Storage;
+using Image = Microsoft.UI.Xaml.Controls.Image;
 
 namespace DaywardGallery.Presentation.Gallery;
 
-internal sealed class WallpaperImage : Image
+/// <summary>
+/// Loads one WinUI image. Separate decode limits keep thumbnails from blocking the selected preview.
+/// </summary>
+internal sealed class WallpaperImage(Image image, int width = 0)
 {
-    // Keep the preview independent of the thumbnail queue when scrolling.
-    private static readonly SemaphoreSlim PreviewSlot = new(1);
     private static readonly SemaphoreSlim ThumbnailSlots = new(2);
+    private static readonly SemaphoreSlim PreviewSlot = new(1);
     private int _request;
+    private ImageInfo? _loadedPhoto;
 
-    public static readonly DependencyProperty PhotoProperty = DependencyProperty.Register(
-        nameof(Photo), typeof(ImageInfo), typeof(WallpaperImage),
-        new PropertyMetadata(null, (sender, args) =>
-            ((WallpaperImage)sender).OnPhotoChanged((ImageInfo?)args.OldValue)));
+    internal Image Image => image;
+    internal string? Details { get; private set; }
 
-    public static readonly DependencyProperty LoadFailedProperty = DependencyProperty.Register(
-        nameof(LoadFailed), typeof(bool), typeof(WallpaperImage));
-
-    public static readonly DependencyProperty FileDetailsProperty = DependencyProperty.Register(
-        nameof(FileDetails), typeof(string), typeof(WallpaperImage));
-
-    public string? FileDetails
-    {
-        get => (string?)GetValue(FileDetailsProperty);
-        private set => SetValue(FileDetailsProperty, value);
-    }
-
-    public ImageInfo? Photo
-    {
-        get => (ImageInfo?)GetValue(PhotoProperty);
-        set => SetValue(PhotoProperty, value);
-    }
-
-    public bool LoadFailed
-    {
-        get => (bool)GetValue(LoadFailedProperty);
-        private set => SetValue(LoadFailedProperty, value);
-    }
-
-    public int DecodePixelWidth { get; set; }
-    public event EventHandler? LoadStateChanged;
+    internal ImageSource? ThumbnailFor(ImageInfo photo) => _loadedPhoto == photo ? image.Source : null;
 
     /// <summary>
-    /// Decodes the visible photo in the background and discards stale results.
+    /// Shows the optional thumbnail until decoding finishes. Returns false if another request
+    /// took ownership of the control. A current request can finish with no image on read failure.
     /// </summary>
-    public WallpaperImage() => IsVisibleChanged += (_, _) => Reload();
-
-    /// <summary>
-    /// Loads a frozen bitmap and file details without keeping the source file open.
-    /// </summary>
-    private void OnPhotoChanged(ImageInfo? previous)
-    {
-        // A rescan can replace the row or its credits without changing the image file.
-        if (Source is not null && previous is not null && Photo is { } photo
-            && previous.Path == photo.Path && previous.ModifiedUtc == photo.ModifiedUtc)
-        {
-            return;
-        }
-
-        Reload();
-    }
-
-    /// <summary>
-    /// Formats a byte count in decimal units using the current culture.
-    /// </summary>
-    internal async void Reload()
+    internal async Task<bool> LoadAsync(ImageInfo? photo, ImageSource? thumbnail = null)
     {
         var request = ++_request;
-        var width = DecodePixelWidth;
-        if (width == 0)
+        _loadedPhoto = null;
+        image.Source = photo is null ? null : thumbnail;
+        Details = null;
+        if (photo is null)
         {
-            GalleryFade.Stop(this);
-        }
-        FileDetails = null;
-        Source = null;
-        LoadFailed = false;
-        LoadStateChanged?.Invoke(this, EventArgs.Empty);
-        if (!IsVisible || Photo is not { } photo)
-        {
-            return;
+            return true;
         }
 
         var slots = width == 0 ? PreviewSlot : ThumbnailSlots;
         await slots.WaitAsync();
         try
         {
-            // WPF can reuse this row or hide the window while we wait or decode.
             if (request != _request)
             {
-                return;
+                return false;
+            }
+            var file = await StorageFile.GetFileFromPathAsync(photo.Path);
+            using var stream = await file.OpenReadAsync();
+            var decoder = await BitmapDecoder.CreateAsync(stream);
+            if (request != _request)
+            {
+                return false;
+            }
+            var transform = new BitmapTransform();
+            if (width > 0 && decoder.PixelWidth > width)
+            {
+                transform.ScaledWidth = (uint)width;
+                transform.ScaledHeight = Math.Max(1, (uint)(decoder.PixelHeight * (double)width / decoder.PixelWidth));
+            }
+            using var pixels = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8,
+                BitmapAlphaMode.Premultiplied, transform, ExifOrientationMode.RespectExifOrientation,
+                ColorManagementMode.ColorManageToSRgb);
+            if (request != _request)
+            {
+                return false;
+            }
+            var bitmap = new SoftwareBitmapSource();
+            await bitmap.SetBitmapAsync(pixels);
+            if (request != _request)
+            {
+                return false;
             }
 
-            var (bitmap, details) = await Task.Run(() => Decode(photo.Path, width));
+            image.Source = bitmap;
+            _loadedPhoto = photo;
+            if (width == 0)
+            {
+                var size = DisplayFormatter.FormatFileSize((long)stream.Size);
+                Details = $"{pixels.PixelWidth} × {pixels.PixelHeight} px · {size}";
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException
+            or ArgumentException or NotSupportedException)
+        {
+            // The preview offers a retry. Unreadable thumbnails remain blank.
             if (request == _request)
             {
-                Source = bitmap;
-                FileDetails = details;
-                LoadFailed = bitmap is null;
-                LoadStateChanged?.Invoke(this, EventArgs.Empty);
-                if (width == 0 && bitmap is not null)
-                {
-                    GalleryFade.Start(this);
-                }
+                image.Source = null;
             }
         }
         finally
         {
             slots.Release();
         }
+        return request == _request;
     }
-
-    /// <summary>
-    /// Labels recent photos as Today or Yesterday and formats older dates for the user's locale.
-    /// </summary>
-    internal static (BitmapImage? Bitmap, string? Details) Decode(string path, int width)
-    {
-        try
-        {
-            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.DecodePixelWidth = width;
-            image.StreamSource = stream;
-            image.EndInit();
-            image.Freeze();
-            var details = width == 0
-                ? $"{image.PixelWidth} × {image.PixelHeight} px · {FormatSize(stream.Length)}"
-                : null;
-            return (image, details);
-        }
-        catch (Exception ex) when (ex is IOException or FileFormatException or UnauthorizedAccessException
-            or ArgumentException or NotSupportedException or SecurityException or COMException)
-        {
-            return default;
-        }
-    }
-
-    /// <summary>
-    /// Rejects reverse conversion because the date label is display-only.
-    /// </summary>
-    internal static string FormatSize(long bytes) => bytes switch
-    {
-        < 1_000 => $"{bytes} B",
-        < 1_000_000 => $"{bytes / 1_000d:N1} kB",
-        < 1_000_000_000 => $"{bytes / 1_000_000d:N1} MB",
-        _ => $"{bytes / 1_000_000_000d:N1} GB"
-    };
 }

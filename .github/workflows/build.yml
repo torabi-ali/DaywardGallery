@@ -28,3 +28,6 @@ jobs:
 
       - name: Build and test solution
         run: ./scripts/Test-Solution.ps1
+
+      - name: Package Windows x64 and verify bundle and source modes
+        run: ./scripts/Publish-Windows.ps1

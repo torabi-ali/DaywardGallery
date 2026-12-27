@@ -1,0 +1,28 @@
+<Project>
+  <!-- Mark only the bundled runtimeconfig. The adjacent build output must never install itself. -->
+  <Target Name="MarkPublishedBundle" AfterTargets="PrepareForBundle" Condition="'$(PublishSingleFile)' == 'true'">
+    <PropertyGroup>
+      <BundleConfig>$(IntermediateOutputPath)bundle\$(TargetName).runtimeconfig.json</BundleConfig>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)bundle" />
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="DaywardGallery.Published" Value="true" />
+      <FilesToBundle Remove="@(FilesToBundle)"
+                     Condition="'%(FilesToBundle.RelativePath)' == '$(TargetName).runtimeconfig.json'" />
+      <FilesToBundle Include="$(BundleConfig)" RelativePath="$(TargetName).runtimeconfig.json" />
+    </ItemGroup>
+    <GenerateRuntimeConfigurationFiles
+      AssetsFilePath="$(ProjectAssetsFile)"
+      TargetFramework="$(TargetFramework)"
+      TargetFrameworkMoniker="$(TargetFrameworkMoniker)"
+      RuntimeConfigPath="$(BundleConfig)"
+      RuntimeIdentifier="$(RuntimeIdentifier)"
+      RuntimeFrameworks="@(RuntimeFramework)"
+      PlatformLibraryName="$(MicrosoftNETPlatformLibrary)"
+      IsSelfContained="$(SelfContained)"
+      HostConfigurationOptions="@(RuntimeHostConfigurationOption)"
+      UserRuntimeConfig="$(UserRuntimeConfig)"
+      WriteIncludedFrameworks="$(_WriteIncludedFrameworks)"
+      RollForward="$(RollForward)" />
+  </Target>
+</Project>

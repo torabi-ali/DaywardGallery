@@ -1,14 +1,14 @@
 namespace DaywardGallery.Presentation.Common;
 
 /// <summary>
-/// Wraps a parameterized action and an optional availability check as a WPF command.
+/// Wraps a parameterized action and an optional availability check as a command.
 /// </summary>
 public class RelayCommand(Action<object?> execute, Predicate<object?>? canExecute = null) : ICommand
 {
     private readonly Action<object?> execute = execute ?? throw new ArgumentNullException(nameof(execute));
 
     /// <summary>
-    /// Creates a WPF command for an action that takes no arguments.
+    /// Creates a command for an action that takes no arguments.
     /// </summary>
     public RelayCommand(Action execute, Func<bool>? canExecute = null)
         : this(_ => execute(), canExecute is null ? null : _ => canExecute())
@@ -16,11 +16,9 @@ public class RelayCommand(Action<object?> execute, Predicate<object?>? canExecut
         ArgumentNullException.ThrowIfNull(execute);
     }
 
-    public event EventHandler? CanExecuteChanged
-    {
-        add => CommandManager.RequerySuggested += value;
-        remove => CommandManager.RequerySuggested -= value;
-    }
+    public event EventHandler? CanExecuteChanged;
+
+    public void NotifyCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
     /// Evaluates the command predicate or allows execution when none was supplied.

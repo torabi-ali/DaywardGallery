@@ -1,11 +1,23 @@
 using System.Xml.Linq;
-using DaywardGallery.Infrastructure.Windows;
 
 namespace DaywardGallery.Tests.Infrastructure.Windows;
 
 [TestClass]
 public class WindowsNotificationsTests
 {
+    [TestMethod]
+    [DataRow("logo.png")]
+    [DataRow("appsettings.json")]
+    [DataRow("appsettings.Development.json")]
+    [DataRow("LICENSE.txt")]
+    [DataRow("THIRD-PARTY-NOTICES.txt")]
+    public void ApplicationEmbedsRequiredResource(string name)
+    {
+        using var resource = typeof(WindowsNotifications).Assembly.GetManifestResourceStream(name);
+        Assert.IsNotNull(resource, name);
+        Assert.IsGreaterThan(0L, resource.Length);
+    }
+
     /// <summary>
     /// Verifies that each development profile retains its own notification protocol.
     /// </summary>

@@ -15,7 +15,7 @@ internal sealed class WindowsInstallation : IDisposable
     private const string UninstallArgument = "--uninstall";
     private const string UpdateArgument = "--apply-update";
     private const string FinishUpdateArgument = "--finish-update";
-    private const string ConfirmInstallArgument = "--confirm-install";
+    internal const string ConfirmInstallArgument = "--confirm-install";
     private const string MaintenanceFileName = "DaywardGallery-maintenance.exe";
     private const string DatabaseName = "DaywardGallery.db";
 
@@ -52,7 +52,7 @@ internal sealed class WindowsInstallation : IDisposable
     public static string DisplayName => IsDevelopment ? $"{ProductName} Dev" : ProductName;
     public static string PendingExecutable { get; } = Path.Combine(InstallDirectory, "DaywardGallery.pending");
     public static Version CurrentVersion { get; } = ReadVersion(ProcessPath);
-    public static bool IsInstalled => StartupExtensions.IsSingleFile && IsRunningFrom(InstalledExecutable);
+    public static bool IsInstalled => StartupExtensions.IsPublished && IsRunningFrom(InstalledExecutable);
 
     /// <summary>
     /// Checks whether the installed copy is registered to run at sign-in.
@@ -77,12 +77,12 @@ internal sealed class WindowsInstallation : IDisposable
     }
 
     /// <summary>
-    /// Handles installation and maintenance requests and decides whether this process should start WPF.
+    /// Handles installation and maintenance requests and decides whether this process should start WinUI.
     /// </summary>
     public bool StartApplication(string[] arguments)
     {
         // A source build needs its adjacent files and cannot install itself by copying the executable.
-        if (!StartupExtensions.IsSingleFile)
+        if (!StartupExtensions.IsPublished)
         {
             StartupExtensions.ValidateEnvironment(StartupExtensions.EnvironmentName);
             _applicationLock = AcquireApplicationLock(arguments);
@@ -915,6 +915,6 @@ internal sealed class WindowsInstallation : IDisposable
     /// Asks the user to confirm an installation action.
     /// </summary>
     private static bool Confirm(string message) =>
-        MessageBox.Show(message, ProductName, MessageBoxButton.YesNo, MessageBoxImage.Question,
-            MessageBoxResult.No) == MessageBoxResult.Yes;
+        Forms.MessageBox.Show(message, ProductName, Forms.MessageBoxButtons.YesNo, Forms.MessageBoxIcon.Question,
+            Forms.MessageBoxDefaultButton.Button2) == Forms.DialogResult.Yes;
 }

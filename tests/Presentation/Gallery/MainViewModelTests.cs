@@ -1,11 +1,4 @@
-using System.Windows.Automation;
-using System.Windows.Automation.Peers;
-using System.Windows.Automation.Provider;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Threading;
+using System.Collections.Specialized;
 using DaywardGallery.Presentation;
 using DaywardGallery.Presentation.Gallery;
 using DaywardGallery.Services.Wallpapers;
@@ -20,417 +13,108 @@ public class MainViewModelTests
 {
     private readonly TestWorkspace _workspace = new();
 
-    /// <summary>
-    /// Checks that late file checks cannot override selection or visibility changes and that reconnect works.
-    /// </summary>
-    [DoNotParallelize]
-    [STATestMethod(UseSTASynchronizationContext = true)]
+    [TestMethod]
+    public async Task FilteringKeepsUnchangedRowsAndOnlyRemovesExcludedPhotos()
+    {
+        using var db = _workspace.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var folder = _workspace.GetPath("Photos");
+        var date = DateTime.UtcNow;
+        const int count = 40;
+        for (var i = 0; i < count; i++)
+        {
+            WritePhoto(folder, i == 1 ? "other.jpg" : $"lake{i}.jpg", date.AddMinutes(-i));
+        }
+
+        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder, InitialLoadingImageCount = count });
+        await gallery.Initialization;
+        Assert.AreEqual(count, gallery.Images.Count);
+        var selected = gallery.Images.Last();
+        gallery.SelectedImage = selected;
+        var changes = 0;
+        ((INotifyCollectionChanged)gallery.Images).CollectionChanged += (_, _) => changes++;
+        gallery.SearchText = "lake";
+        Assert.AreEqual(count - 1, gallery.Images.Count);
+        Assert.AreSame(selected, gallery.SelectedImage);
+        Assert.AreEqual(1, changes);
+        gallery.SearchText = "";
+        Assert.AreEqual("other.jpg", gallery.Images[1].Name);
+        Assert.AreSame(selected, gallery.SelectedImage);
+        Assert.AreEqual(2, changes);
+    }
+
+    [TestMethod]
     public async Task SlowFilePollIgnoresChangedSelectionHideAndExitAndRecoversOnReconnect()
     {
         using var db = _workspace.CreateDbContext();
         await db.Database.MigrateAsync();
         var folder = _workspace.GetPath("Photos");
         WritePhoto(folder, "first.png", DateTime.UtcNow);
-        WritePhoto(folder, "second.png", DateTime.UtcNow);
+        WritePhoto(folder, "second.png", DateTime.UtcNow.AddMinutes(-1));
         var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder });
         await gallery.Initialization;
-        var window = new MainWindow(gallery) { ShowActivated = false, ShowInTaskbar = false, Left = -10000 };
         using var release = new ManualResetEventSlim();
-        var calls = 0;
-        var online = false;
         gallery.FileExists = _ =>
         {
-            Assert.IsFalse(window.Dispatcher.CheckAccess());
-            Interlocked.Increment(ref calls);
             Assert.IsTrue(release.Wait(TimeSpan.FromSeconds(5)));
-            return online;
+            return false;
         };
 
-        try
-        {
-            window.PhotoList.ItemContainerStyle = null;
-            window.PreviewImage.Visibility = Visibility.Collapsed;
-            window.Show();
-            var poll = gallery.CheckSelectedFileAsync();
-            Assert.AreSame(poll, gallery.CheckSelectedFileAsync());
-            window.PhotoList.SelectedIndex = 1;
-            var second = gallery.Images[1];
-            Assert.AreSame(second, gallery.SelectedImage);
-            release.Set();
-            await poll;
-            Assert.AreEqual(1, calls);
-            Assert.AreSame(second, gallery.PreviewPhoto);
+        var poll = gallery.CheckSelectedFileAsync();
+        Assert.AreSame(poll, gallery.CheckSelectedFileAsync());
+        var second = gallery.Images[1];
+        gallery.SelectedImage = second;
+        release.Set();
+        await poll;
+        Assert.AreSame(second, gallery.PreviewPhoto);
 
-            release.Reset();
-            poll = gallery.CheckSelectedFileAsync();
-            window.Hide();
-            release.Set();
-            await poll;
-            Assert.AreSame(second, gallery.PreviewPhoto);
+        release.Reset();
+        poll = gallery.CheckSelectedFileAsync();
+        gallery.InvalidateFileCheck();
+        release.Set();
+        await poll;
+        Assert.AreSame(second, gallery.PreviewPhoto);
 
-            window.Show();
-            await gallery.CheckSelectedFileAsync();
-            Assert.IsNull(gallery.PreviewPhoto);
-            online = true;
-            await gallery.CheckSelectedFileAsync();
-            Assert.AreSame(second, gallery.PreviewPhoto);
+        await gallery.CheckSelectedFileAsync();
+        Assert.IsNull(gallery.PreviewPhoto);
+        var offline = gallery.FileExists;
+        gallery.FileExists = File.Exists;
+        await gallery.CheckSelectedFileAsync();
+        Assert.AreSame(second, gallery.PreviewPhoto);
 
-            release.Reset();
-            online = false;
-            poll = gallery.CheckSelectedFileAsync();
-            await gallery.StopRefreshAsync();
-            release.Set();
-            await poll;
-            Assert.AreSame(second, gallery.PreviewPhoto);
-        }
-        finally
-        {
-            release.Set();
-            window.Close();
-        }
+        release.Reset();
+        gallery.FileExists = offline;
+        poll = gallery.CheckSelectedFileAsync();
+        await gallery.StopRefreshAsync();
+        release.Set();
+        await poll;
+        Assert.AreSame(second, gallery.PreviewPhoto);
     }
 
-    /// <summary>
-    /// Verifies that confirmation animation honors Windows settings and clears when hidden.
-    /// </summary>
-    [DoNotParallelize]
-    [STATestMethod(UseSTASynchronizationContext = true)]
-    public async Task ConfirmationFollowsWindowsMotionSettingAndClearsWhenHidden()
-    {
-        using var db = _workspace.CreateDbContext();
-        await db.Database.MigrateAsync();
-        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = _workspace.DirectoryPath });
-        await gallery.Initialization;
-        var window = new MainWindow(gallery)
-        {
-            ShowActivated = false,
-            ShowInTaskbar = false,
-            Left = -10000,
-            WindowStartupLocation = WindowStartupLocation.Manual
-        };
-        try
-        {
-            window.Show();
-            window.ShowToast("First");
-            window.ShowToast("Second");
-            Assert.AreEqual("Second", window.ToastText.Text);
-            Assert.AreEqual(SystemParameters.ClientAreaAnimation, window.ToastPanel.HasAnimatedProperties);
-            window.Hide();
-            Assert.IsFalse(window.ToastPanel.HasAnimatedProperties);
-            window.Show();
-            Assert.AreEqual(Visibility.Collapsed, window.ToastPanel.Visibility);
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    /// <summary>
-    /// Checks that scheduled scans preserve the preview until its file changes or disappears.
-    /// </summary>
-    [DoNotParallelize]
-    [STATestMethod(UseSTASynchronizationContext = true)]
-    public async Task ScheduledRefreshKeepsPreviewUntilFileChangesOrIsRemoved()
+    [TestMethod]
+    public async Task EmptyGalleryOffersRecoveryUntilFirstPhotoArrives()
     {
         using var db = _workspace.CreateDbContext();
         await db.Database.MigrateAsync();
         var folder = _workspace.GetPath("Photos");
-        var path = WritePhoto(folder, "selected.jpg", DateTime.UtcNow);
-        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder });
+        var downloader = new TestDownloader { Result = BingDownloadResult.Failed };
+        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder }, bingDownloader: downloader);
         await gallery.Initialization;
-        var window = new MainWindow(gallery);
-        try
-        {
-            window.PhotoList.Visibility = Visibility.Collapsed;
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            var bitmap = BitmapSource.Create(80, 40, 96, 96, PixelFormats.Gray8, null,
-                new byte[80 * 40], 80);
-            window.PreviewImage.Source = bitmap;
-            var other = WritePhoto(folder, "new.jpg", DateTime.UtcNow.AddMinutes(1));
-            await gallery.ScheduledRefreshAsync(false);
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            Assert.AreEqual(path, gallery.SelectedImage?.Path);
-            Assert.AreSame(gallery.SelectedImage, window.PhotoList.SelectedItem);
-            Assert.AreSame(bitmap, window.PreviewImage.Source);
+        Assert.IsTrue(gallery.ChooseFolderCommand.CanExecute(null));
+        Assert.IsTrue(gallery.RetryRefreshCommand.CanExecute(null));
+        StringAssert.Contains(gallery.FolderHint!, "Retry Bing");
 
-            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(2));
-            await gallery.ScheduledRefreshAsync(false);
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            Assert.IsNull(window.PreviewImage.Source);
+        downloader.Result = BingDownloadResult.Current;
+        await gallery.RefreshAsync(manual: true);
+        Assert.IsFalse(gallery.RetryRefreshCommand.CanExecute(null));
+        Assert.IsTrue(gallery.ChooseFolderCommand.CanExecute(null));
+        StringAssert.Contains(gallery.FolderHint!, folder);
 
-            File.Delete(path);
-            await gallery.ScheduledRefreshAsync(false);
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            Assert.AreEqual(other, gallery.SelectedImage?.Path);
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    /// <summary>
-    /// Verifies preview scaling across layouts and cleanup when the file disappears.
-    /// </summary>
-    [DoNotParallelize]
-    [STATestMethod(UseSTASynchronizationContext = true)]
-    public async Task PreviewFillsViewportWithoutDistortionAcrossLayoutsAndClearsWhenFileDisappears()
-    {
-        using var db = _workspace.CreateDbContext();
-        await db.Database.MigrateAsync();
-        var folder = _workspace.GetPath("Photos");
-        var path = WritePhoto(folder, "local.jpg", DateTime.UtcNow);
-        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder });
-        await gallery.Initialization;
-        var selected = gallery.SelectedImage;
-        var window = new MainWindow(gallery);
-        try
-        {
-            window.PhotoList.Visibility = Visibility.Collapsed;
-            var content = (FrameworkElement)window.Content;
-            // Measures and arranges the gallery at a specific viewport size.
-            void Resize(double width, double height)
-            {
-                var size = new Size(width, height);
-                content.Measure(size);
-                content.Arrange(new Rect(size));
-                content.UpdateLayout();
-            }
-
-            Resize(960, 500);
-            foreach (var (width, height) in new[] { (80, 40), (40, 80) })
-            {
-                var photo = BitmapSource.Create(width, height, 96, 96, PixelFormats.Gray8, null,
-                    new byte[width * height], width);
-                window.PreviewImage.Source = photo;
-                foreach (var size in new[] { new Size(960, 500), new Size(340, 620) })
-                {
-                    Resize(size.Width, size.Height);
-                    Assert.AreEqual(Visibility.Visible, window.Library.Visibility);
-                    Assert.AreSame(photo, window.PreviewImage.Source);
-                    var image = window.PreviewImage;
-                    Assert.AreEqual((double)width / height, image.ActualWidth / image.ActualHeight, 0.01);
-                    var viewport = window.PhotoViewport;
-                    var bounds = image.TransformToVisual(viewport).TransformBounds(new Rect(image.RenderSize));
-                    Assert.IsTrue(bounds.Width >= viewport.ActualWidth - 0.01);
-                    Assert.IsTrue(bounds.Height >= viewport.ActualHeight - 0.01);
-                    Assert.AreEqual(viewport.ActualWidth / 2, bounds.Left + bounds.Width / 2, 0.01);
-                    Assert.AreEqual(viewport.ActualHeight / 2, bounds.Top + bounds.Height / 2, 0.01);
-                    Assert.AreEqual(new Rect(viewport.RenderSize), viewport.Clip.Bounds);
-                }
-
-                Assert.AreEqual(Visibility.Visible, window.Library.Visibility);
-                Assert.AreEqual(1, Grid.GetRow(window.Preview));
-                Assert.AreSame(selected, gallery.SelectedImage);
-                Resize(960, 500);
-                Assert.AreEqual(1, Grid.GetColumn(window.Preview));
-            }
-
-            File.Delete(path);
-            await gallery.CheckSelectedFileAsync();
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            Assert.AreEqual(Visibility.Visible, window.Library.Visibility);
-            Assert.IsNull(window.PreviewImage.Photo);
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    /// <summary>
-    /// Checks access to photo actions and Bing recovery at the smallest gallery size.
-    /// </summary>
-    [DoNotParallelize]
-    [STATestMethod(UseSTASynchronizationContext = true)]
-    [DataRow(1.0, "Light")]
-    [DataRow(1.5, "Dark")]
-    [DataRow(2.0, "HC")]
-    public async Task MinimumGalleryKeepsPhotoAndBingRecoveryUsable(double scale, string theme)
-    {
-        using var db = _workspace.CreateDbContext();
-        await db.Database.MigrateAsync();
-        var folder = _workspace.GetPath("Photos");
-        for (var i = 0; i < 12; i++)
-        {
-            WritePhoto(folder, $"{i}.jpg", DateTime.UtcNow.AddMinutes(-i));
-        }
-        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder },
-            bingDownloader: new TestDownloader { Result = BingDownloadResult.Failed });
-        await gallery.Initialization;
-        var selected = gallery.Images.First();
-        selected.BingDetails = new(new string('T', 120), new string('C', 200), null, null, null,
-            new Uri("https://www.bing.com/th?id=test"), "en-US", "{}");
-        var window = new MainWindow(gallery);
-        try
-        {
-            // Use standard rows because the custom template needs resources from App.xaml.
-            window.PhotoList.ItemContainerStyle = null;
-            var uri = new Uri($"/PresentationFramework.Fluent;component/Themes/Fluent.{theme}.xaml", UriKind.Relative);
-            window.Resources.MergedDictionaries.Insert(0, (ResourceDictionary)Application.LoadComponent(uri));
-            var content = (FrameworkElement)window.Content;
-            VisualTreeHelper.SetRootDpi(content, new DpiScale(scale, scale));
-            // Applies the requested dimensions before checking the compact layout.
-            void Layout(double width, double height)
-            {
-                var size = new Size(width, height);
-                content.Measure(size);
-                content.Arrange(new Rect(size));
-                content.UpdateLayout();
-            }
-
-            Layout(304, 261);
-            Assert.AreEqual(scale, VisualTreeHelper.GetDpi(content).DpiScaleX);
-            Assert.AreEqual(Visibility.Hidden, window.Library.Visibility);
-            Assert.AreEqual("Show list", new ButtonAutomationPeer(window.SwitchViewButton).GetName());
-            foreach (var (width, height) in new[] { (160, 90), (90, 160) })
-            {
-                window.PreviewImage.Source = BitmapSource.Create(width, height, 96, 96, PixelFormats.Gray8,
-                    null, new byte[width * height], width);
-                Layout(304, 261);
-                Assert.IsGreaterThan(70d, window.PhotoViewport.ActualHeight);
-                Assert.IsGreaterThan(70d, window.PreviewImage.ActualHeight);
-                Assert.IsTrue(window.Caption.ScrollableHeight > 0);
-                Assert.AreEqual(Visibility.Visible, window.RetryButton.Visibility);
-                Assert.IsTrue(window.Actions.TranslatePoint(new Point(0, window.Actions.ActualHeight),
-                    window.RefreshFooter).Y <= 0);
-                double right = 0;
-                foreach (Button button in window.Actions.Children)
-                {
-                    Assert.AreEqual(Visibility.Visible, button.Visibility);
-                    var left = button.TranslatePoint(new Point(), window.Actions).X;
-                    Assert.IsTrue(left >= right);
-                    Assert.IsGreaterThanOrEqualTo(40d, button.ActualHeight);
-                    Assert.IsGreaterThanOrEqualTo(40d, button.ActualWidth);
-                    right = left + button.ActualWidth;
-                    Assert.IsTrue(right <= window.Actions.ActualWidth);
-                }
-            }
-
-            // Activates the control that switches between the photo and list.
-            void SwitchView()
-            {
-                window.SwitchViewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Layout(304, 261);
-            }
-
-            SwitchView();
-            Assert.AreEqual("Show photo", new ButtonAutomationPeer(window.SwitchViewButton).GetName());
-            Assert.AreEqual(Visibility.Visible, window.Library.Visibility);
-            Assert.AreEqual(Visibility.Collapsed, window.Preview.Visibility);
-            Assert.IsGreaterThan(60d, window.PhotoList.ActualHeight);
-            foreach (Button button in window.Toolbar.Children)
-            {
-                Assert.IsTrue(button.IsTabStop);
-                Assert.IsTrue(button.Focusable);
-                Assert.IsGreaterThanOrEqualTo(40d, button.ActualWidth);
-                Assert.IsGreaterThanOrEqualTo(40d, button.ActualHeight);
-            }
-            Assert.HasCount(2, window.Toolbar.Children);
-            Assert.AreSame(window.RefreshButton, window.Toolbar.Children[0]);
-            Assert.AreSame(window.WallpaperSetupButton, window.Toolbar.Children[1]);
-            var help = AutomationProperties.GetHelpText(window.RefreshButton);
-            StringAssert.Contains(help, gallery.RefreshStatus);
-            StringAssert.Contains(help, gallery.RefreshHistory);
-            Assert.AreEqual(Visibility.Visible, window.LibraryLabel.Visibility);
-            Assert.IsTrue(window.SourcePicker.IsTabStop);
-            Assert.IsGreaterThan(0d, window.SourcePicker.ActualWidth);
-            Assert.AreEqual(window.Library.ActualWidth, window.PhotoSearch.ActualWidth, 1d);
-            Assert.AreEqual(Visibility.Collapsed, window.ClearSearchButton.Visibility);
-            var iconRight = window.SourcePicker.ActualWidth + window.SourcePicker.Margin.Left;
-            Assert.IsTrue(iconRight <= window.PhotoSearch.Padding.Left);
-            Assert.AreEqual("Search wallpapers", window.SearchHint.Text);
-            var row = window.PhotoList.ItemContainerGenerator.ContainerFromIndex(0);
-            var panel = (VirtualizingStackPanel)VisualTreeHelper.GetParent(row);
-            panel.SetVerticalOffset(4);
-            Layout(304, 261);
-            Assert.AreEqual(4d, panel.VerticalOffset);
-            SwitchView();
-            SwitchView();
-            Assert.AreEqual(4d, panel.VerticalOffset);
-            Assert.HasCount(2, window.Actions.Children);
-            foreach (var width in new[] { 336, 456 })
-            {
-                Layout(width, 700);
-                Assert.IsTrue(window.LibraryHeading.ActualWidth + window.Toolbar.ActualWidth <= window.Library.ActualWidth + 1);
-            }
-            Assert.AreEqual(Visibility.Visible, window.LibraryLabel.Visibility);
-            Assert.IsInstanceOfType<TextBlock>(window.RefreshButton.Content);
-            Assert.IsInstanceOfType<TextBlock>(window.WallpaperSetupButton.Content);
-            Layout(960, 500);
-            Assert.AreEqual(Visibility.Collapsed, window.SwitchViewButton.Visibility);
-            Assert.AreEqual(Visibility.Visible, window.Preview.Visibility);
-            Assert.AreEqual(1, Grid.GetColumn(window.Preview));
-            Assert.AreSame(selected, window.PhotoList.SelectedItem);
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    /// <summary>
-    /// Checks that photo actions fit the preview and reflect the current selection.
-    /// </summary>
-    [DoNotParallelize]
-    [STATestMethod(UseSTASynchronizationContext = true)]
-    public async Task PhotoActionsAdaptToPreviewWidthAndSelection()
-    {
-        using var db = _workspace.CreateDbContext();
-        await db.Database.MigrateAsync();
-        var folder = _workspace.GetPath("Photos");
-        WritePhoto(folder, "local.jpg", DateTime.UtcNow);
-        WritePhoto(folder, "bing.jpg", DateTime.UtcNow.AddMinutes(-1));
-        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder });
-        await gallery.Initialization;
-        var bing = gallery.Images.Single(photo => photo.Name == "bing.jpg");
-        bing.BingDetails = new("Title", "Credit", null, null, null, new Uri("https://www.bing.com/th?id=test"),
-            "en-US", "{}");
-        var window = new MainWindow(gallery);
-        try
-        {
-            // The list row template requires brand resources from App.xaml.
-            window.PhotoList.Visibility = Visibility.Collapsed;
-            var content = (FrameworkElement)window.Content;
-            // Exercise exact width thresholds even after another window initializes fractional display scaling.
-            content.UseLayoutRounding = false;
-            var source = window.PhotoSourceButton;
-            foreach (var photo in gallery.Images)
-            {
-                gallery.SelectedImage = photo;
-                foreach (var width in new[] { 444, 443, 380, 379, 288, 444 })
-                {
-                    var size = new Size(width + 16, 500);
-                    content.Measure(size);
-                    content.Arrange(new Rect(size));
-                    content.UpdateLayout();
-                    Assert.AreEqual((double)width, window.Preview.ActualWidth);
-                    Assert.AreEqual(40d, window.FolderButton.ActualWidth, 1d);
-                    Assert.AreSame(gallery.ShowInFolderCommand, window.FolderButton.Command);
-                    Assert.AreEqual(photo == bing, source.Visibility == Visibility.Visible);
-                    if (photo == bing)
-                    {
-                        Assert.AreEqual("Photo source", AutomationProperties.GetName(source));
-                        Assert.AreEqual("Photo source (Alt+P)", source.ToolTip);
-                        Assert.AreSame(window.PhotoDetails, source.Parent);
-                    }
-                }
-            }
-
-            gallery.SelectedImage = bing;
-            var menu = source.ContextMenu!;
-            menu.PlacementTarget = source;
-            menu.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            Assert.AreEqual(Visibility.Collapsed, ((MenuItem)menu.Items[0]).Visibility);
-            Assert.AreEqual(Visibility.Visible, ((MenuItem)menu.Items[1]).Visibility);
-            Assert.HasCount(3, menu.Items);
-            Assert.AreEqual("_Copy copyright text", ((MenuItem)menu.Items[2]).Header);
-        }
-        finally
-        {
-            window.Close();
-        }
+        var path = WritePhoto(folder, "first.png", DateTime.UtcNow);
+        await gallery.ScheduledRefreshAsync(false);
+        Assert.AreEqual(path, gallery.PreviewPhoto?.Path);
+        Assert.IsFalse(gallery.ChooseFolderCommand.CanExecute(null));
+        Assert.IsNull(gallery.FolderHint);
     }
 
     /// <summary>
@@ -495,7 +179,7 @@ public class MainViewModelTests
         var gallery = CreateViewModel(db, settings, bingDownloader: downloader);
         await gallery.Initialization;
         List<string> warnings = [];
-        var service = new NotificationService(() => false, _ => Assert.Fail("Unexpected toast."),
+        var service = new NotificationService(() => false, (_, _) => Assert.Fail("Unexpected toast."),
             (message, warning) =>
             {
                 if (warning)
@@ -546,8 +230,7 @@ public class MainViewModelTests
     /// <summary>
     /// Checks that pausing Bing preserves the selection and resuming clears the warning.
     /// </summary>
-    [DoNotParallelize]
-    [STATestMethod(UseSTASynchronizationContext = true)]
+    [TestMethod]
     public async Task BingPauseKeepsSelectionAndClearsAfterRecovery()
     {
         using var db = _workspace.CreateDbContext();
@@ -559,44 +242,31 @@ public class MainViewModelTests
         var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder }, bingDownloader: downloader);
         await gallery.Initialization;
         gallery.SelectedImage = gallery.Images.Single(image => image.Path == selected);
-        var window = new MainWindow(gallery);
-        try
-        {
-            List<(string Message, bool Warning)> notifications = [];
-            gallery.BackgroundRefreshNotification += (message, warning) => notifications.Add((message, warning));
-            await gallery.ScheduledRefreshAsync(false);
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            Assert.AreEqual(Visibility.Visible, window.RefreshFooter.Visibility);
-            Assert.AreEqual(PauseMessage, window.RefreshFeedback.Text);
-            Assert.AreEqual(Visibility.Collapsed, window.RefreshWarningIcon.Visibility);
-            Assert.AreEqual(Visibility.Collapsed, window.RetryButton.Visibility);
-            Assert.IsEmpty(notifications);
+        List<(string Message, bool Warning)> notifications = [];
+        gallery.BackgroundRefreshNotification += (message, warning) => notifications.Add((message, warning));
+        await gallery.ScheduledRefreshAsync(false);
+        Assert.AreEqual(PauseMessage, gallery.GalleryRefreshStatus);
+        Assert.IsFalse(gallery.CanRetryRefresh);
+        Assert.IsEmpty(notifications);
 
-            downloader.Result |= BingDownloadResult.Downloaded;
-            downloader.OnCheck = () =>
-            {
-                WritePhoto(folder, "new.jpg", DateTime.UtcNow);
-                return Task.CompletedTask;
-            };
-            await gallery.ScheduledRefreshAsync(false);
-            Assert.AreEqual(3, gallery.TotalImageCount);
-            Assert.AreEqual(selected, gallery.SelectedImage?.Path);
-            Assert.AreEqual(PauseMessage, window.RefreshFeedback.Text);
-            Assert.AreEqual(("Downloaded new Bing wallpapers.", false), notifications.Single());
-
-            downloader.OnCheck = null;
-            downloader.Result = BingDownloadResult.Current;
-            await gallery.ScheduledRefreshAsync(false);
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            Assert.AreEqual(Visibility.Collapsed, window.RefreshFooter.Visibility);
-            Assert.IsNull(gallery.GalleryRefreshStatus);
-            Assert.AreEqual(selected, gallery.SelectedImage?.Path);
-            Assert.HasCount(1, notifications);
-        }
-        finally
+        downloader.Result |= BingDownloadResult.Downloaded;
+        downloader.OnCheck = () =>
         {
-            window.Close();
-        }
+            WritePhoto(folder, "new.jpg", DateTime.UtcNow);
+            return Task.CompletedTask;
+        };
+        await gallery.ScheduledRefreshAsync(false);
+        Assert.AreEqual(3, gallery.TotalImageCount);
+        Assert.AreEqual(selected, gallery.SelectedImage?.Path);
+        Assert.AreEqual(PauseMessage, gallery.GalleryRefreshStatus);
+        Assert.AreEqual(("Downloaded new Bing wallpapers.", false), notifications.Single());
+
+        downloader.OnCheck = null;
+        downloader.Result = BingDownloadResult.Current;
+        await gallery.ScheduledRefreshAsync(false);
+        Assert.IsNull(gallery.GalleryRefreshStatus);
+        Assert.AreEqual(selected, gallery.SelectedImage?.Path);
+        Assert.HasCount(1, notifications);
     }
 
     /// <summary>
@@ -702,7 +372,7 @@ public class MainViewModelTests
         var active = true;
         List<string> toasts = [];
         List<(string Message, bool Warning)> windows = [];
-        var service = new NotificationService(() => active, toasts.Add,
+        var service = new NotificationService(() => active, (message, _) => toasts.Add(message),
             (message, warning) => windows.Add((message, warning)));
         gallery.NotificationRequested += message => service.Show(message);
         gallery.BackgroundRefreshNotification += service.ShowBackgroundRefresh;
@@ -876,7 +546,7 @@ public class MainViewModelTests
         var photo = WritePhoto(folder, "local.jpg", DateTime.UtcNow);
         var prompts = 0;
         var metered = WindowsBackgroundActivity.ClassifyNetworkCost(0, cost).Metered;
-        gallery.AllowManualBingCheck = () => AppMenuCommands.AllowManualBingCheck(metered, null, (handle, page) =>
+        gallery.AllowManualBingCheck = () => GalleryCommands.AllowManualBingCheck(metered, null, (handle, page) =>
         {
             prompts++;
             Assert.AreEqual(IntPtr.Zero, handle);
@@ -1045,7 +715,7 @@ public class MainViewModelTests
             FileLength = file.Length,
             Market = "en-US",
             ImageUrl = "https://www.bing.com/th?id=existing",
-            ArchiveEntry = """{"title":"Mountain Lake"}"""
+            ArchiveEntry = """{"title":"Mountain Lake","startdate":"20261217"}"""
         }, CancellationToken.None);
         downloader.Result = BingDownloadResult.MetadataUpdated;
         await gallery.ScheduledRefreshAsync(false);
@@ -1131,72 +801,6 @@ public class MainViewModelTests
         Assert.AreEqual(file.FullName, gallery.Images.Single().Path);
         gallery.SelectedSource = MainViewModel.PhotoSource.All;
         Assert.AreEqual(file.FullName, gallery.SelectedImage?.Path);
-    }
-
-    /// <summary>
-    /// Checks that clearing search restores the earlier selection after navigating results.
-    /// </summary>
-    [DoNotParallelize]
-    [STATestMethod(UseSTASynchronizationContext = true)]
-    public async Task SearchKeepsTheBoundSelectionAndClearRestoresItAfterNavigation()
-    {
-        using var db = _workspace.CreateDbContext();
-        await db.Database.MigrateAsync();
-        var folder = _workspace.GetPath("Photos");
-        WritePhoto(folder, "lake.jpg", DateTime.UtcNow);
-        WritePhoto(folder, "lake.png", DateTime.UtcNow.AddDays(-1));
-        WritePhoto(folder, "other.jpg", DateTime.UtcNow.AddDays(-2));
-        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder });
-        await gallery.Initialization;
-        var window = new MainWindow(gallery);
-        try
-        {
-            window.PhotoList.ItemContainerStyle = null;
-            var content = (FrameworkElement)window.Content;
-            content.Measure(new Size(960, 500));
-            content.Arrange(new Rect(0, 0, 960, 500));
-            content.UpdateLayout();
-            Assert.AreEqual(3, window.PhotoList.Items.Count);
-            Assert.AreEqual("Photo source: All", new ButtonAutomationPeer(window.SourcePicker).GetName());
-            var menu = window.SourcePicker.ContextMenu!;
-            menu.PlacementTarget = window.SourcePicker;
-            menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            menu.Arrange(new Rect(menu.DesiredSize));
-            menu.UpdateLayout();
-            // Clicks the requested source menu item and verifies the bound filter.
-            void SelectSource(MainViewModel.PhotoSource source)
-            {
-                var item = (MenuItem)menu.ItemContainerGenerator.ContainerFromItem(source);
-                item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-                Assert.AreEqual(source, gallery.SelectedSource);
-            }
-            SelectSource(MainViewModel.PhotoSource.Bing);
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            Assert.AreEqual(0, window.PhotoList.Items.Count);
-            Assert.AreEqual("Search Bing wallpapers", window.SearchHint.Text);
-            SelectSource(MainViewModel.PhotoSource.Local);
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            Assert.AreEqual(3, window.PhotoList.Items.Count);
-            window.PhotoList.SelectedIndex = 1;
-            window.PhotoSearch.SetCurrentValue(TextBox.TextProperty, "lake");
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            Assert.AreEqual(Visibility.Collapsed, window.SearchHint.Visibility);
-            Assert.AreEqual(2, window.PhotoList.Items.Count);
-            Assert.AreEqual(1, window.PhotoList.SelectedIndex);
-            Assert.IsTrue(window.PhotoList.IsTextSearchEnabled);
-            window.PhotoList.SelectedIndex = 0;
-            Assert.AreEqual(Visibility.Visible, window.ClearSearchButton.Visibility);
-            window.ClearSearchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            Assert.AreEqual(Visibility.Visible, window.SearchHint.Visibility);
-            Assert.AreEqual("Search local wallpapers", window.SearchHint.Text);
-            Assert.AreEqual(3, window.PhotoList.Items.Count);
-            Assert.AreEqual(1, window.PhotoList.SelectedIndex);
-        }
-        finally
-        {
-            window.Close();
-        }
     }
 
     /// <summary>
@@ -1304,258 +908,6 @@ public class MainViewModelTests
     }
 
     /// <summary>
-    /// Checks the available recovery actions before and after the first photo arrives.
-    /// </summary>
-    [DoNotParallelize]
-    [STATestMethod(UseSTASynchronizationContext = true)]
-    public async Task EmptyGalleryShowsAvailableActionsUntilFirstPhotoArrives()
-    {
-        using var db = _workspace.CreateDbContext();
-        await db.Database.MigrateAsync();
-        var folder = _workspace.GetPath(new string('W', 180));
-        var settings = new ApplicationSettings { BasePath = folder };
-        var downloader = new TestDownloader { Result = BingDownloadResult.Current };
-        var gallery = CreateViewModel(db, settings, bingDownloader: downloader);
-        await gallery.Initialization;
-        var window = new MainWindow(gallery);
-        try
-        {
-            var content = (FrameworkElement)window.Content;
-            var size = new Size(window.MinWidth - 16, window.MinHeight - 40);
-            // Compares empty-gallery feedback and available actions with the expected refresh state.
-            void CheckEmptyState(string status, bool busy, bool retry, bool choose)
-            {
-                content.Measure(size);
-                content.Arrange(new Rect(size));
-                content.UpdateLayout();
-                Assert.AreEqual(status, window.RefreshFeedback.Text);
-                Assert.AreEqual(busy, window.RefreshProgress.Visibility == Visibility.Visible);
-                Assert.AreEqual(retry, window.RetryButton.Visibility == Visibility.Visible);
-                Assert.AreEqual(choose, window.ChooseFolderButton.Visibility == Visibility.Visible);
-                Assert.IsFalse(window.PhotoList.IsTabStop);
-                Assert.IsTrue(window.RefreshButton.IsTabStop);
-                Assert.IsTrue(window.WallpaperSetupButton.IsTabStop);
-                Assert.AreEqual("Refresh folder and check Bing", AutomationProperties.GetName(window.RefreshButton));
-                Assert.IsTrue(window.RefreshFooter.TranslatePoint(new Point(), content).Y >=
-                    window.Toolbar.TranslatePoint(new Point(0, window.Toolbar.ActualHeight), content).Y);
-            }
-
-            CheckEmptyState("No photos in this folder", busy: false, retry: false, choose: true);
-            StringAssert.Contains(window.FolderHintText.Text, "JPEG, PNG, or BMP");
-            StringAssert.Contains(window.FolderHintText.Text, folder);
-            Assert.IsGreaterThan(0d, window.RefreshStatusScroll.ScrollableHeight);
-            Assert.IsTrue(window.RefreshStatusScroll.Focusable);
-
-            downloader.Result = BingDownloadResult.Paused;
-            await gallery.ScheduledRefreshAsync(false);
-            CheckEmptyState(PauseMessage, busy: false, retry: false, choose: true);
-            StringAssert.Contains(window.FolderHintText.Text, folder);
-            Assert.IsTrue(window.ChooseFolderButton.IsEnabled);
-
-            downloader.Result = BingDownloadResult.Failed;
-            var refresh = gallery.RefreshAsync();
-            CheckEmptyState("Scanning the wallpaper folder…", busy: true, retry: false, choose: false);
-            await refresh;
-            CheckEmptyState("Could not update Bing wallpapers.", busy: false, retry: true, choose: true);
-            AssertRetryAction(window, "Retry Bing");
-            StringAssert.Contains(window.FolderHintText.Text, "Retry Bing");
-
-            settings.AutomaticBingDownloads = false;
-            await gallery.RefreshAsync(manual: true);
-            CheckEmptyState("Could not update Bing wallpapers.", busy: false, retry: true, choose: true);
-            AssertRetryAction(window, "Retry folder scan");
-            StringAssert.Contains(window.FolderHintText.Text, "Retry folder scan");
-            StringAssert.Contains(window.FolderHintText.Text, "Refresh to check Bing");
-            var checks = downloader.Checks.Count;
-            window.RetryButton.Command.Execute(null);
-            await gallery.RefreshAsync(manual: true);
-            Assert.HasCount(checks, downloader.Checks);
-
-            settings.AutomaticBingDownloads = true;
-            settings.BasePath = Path.Combine(folder, "blocked");
-            File.WriteAllText(settings.BasePath, "Unavailable");
-            await gallery.RefreshAsync();
-            CheckEmptyState("Wallpaper folder unavailable.", busy: false, retry: true, choose: true);
-            AssertRetryAction(window, "Retry folder scan");
-            StringAssert.Contains(window.FolderHintText.Text, "Retry folder scan");
-            StringAssert.Contains(window.FolderHintText.Text, settings.BasePath);
-
-            File.Delete(settings.BasePath);
-            Directory.CreateDirectory(settings.BasePath);
-            var photo = Path.Combine(settings.BasePath, "first.png");
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(1, 1, 96, 96, PixelFormats.Gray8, null,
-                new byte[1], 1)));
-            using (var stream = File.Create(photo))
-            {
-                encoder.Save(stream);
-            }
-            downloader.Result = BingDownloadResult.Current;
-            Assert.IsTrue(window.RetryButton.Command.CanExecute(null));
-            window.RetryButton.Command.Execute(null);
-            Assert.IsTrue(gallery.IsRefreshing);
-            await gallery.RefreshAsync();
-            Assert.HasCount(checks, downloader.Checks);
-            Assert.AreEqual(Visibility.Collapsed, window.RefreshFooter.Visibility);
-            Assert.IsTrue(window.PhotoList.IsTabStop);
-            Assert.AreSame(gallery.Images.Single(), window.PhotoList.SelectedItem);
-            Assert.AreSame(gallery.SelectedImage, window.PreviewImage.Photo);
-            Assert.AreEqual(photo, window.PreviewImage.Photo?.Path);
-            Assert.AreEqual(Visibility.Visible, window.Preview.Visibility);
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    /// <summary>
-    /// Verifies that gallery controls and refresh warnings use the active Fluent palette.
-    /// </summary>
-    [DoNotParallelize]
-    [STATestMethod(UseSTASynchronizationContext = true)]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task GalleryAndRefreshWarningFollowFluentColors(bool hasPhoto)
-    {
-        using var db = _workspace.CreateDbContext();
-        await db.Database.MigrateAsync();
-        var folder = Directory.CreateDirectory(_workspace.GetPath("Photos")).FullName;
-        if (hasPhoto)
-        {
-            WritePhoto(folder, "local.jpg", DateTime.UtcNow);
-        }
-        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder },
-            bingDownloader: new TestDownloader { Result = BingDownloadResult.Failed });
-        await gallery.Initialization;
-        var window = new MainWindow(gallery) { Width = 320, Height = 300 };
-        try
-        {
-            var resources = new ResourceDictionary();
-            window.Resources.MergedDictionaries.Insert(0, resources);
-            foreach (var mode in new[] { "Light", "Dark", "HC" })
-            {
-                var uri = new Uri($"/PresentationFramework.Fluent;component/Themes/Fluent.{mode}.xaml", UriKind.Relative);
-                var theme = (ResourceDictionary)Application.LoadComponent(uri);
-                resources.MergedDictionaries.Clear();
-                resources.MergedDictionaries.Add(theme);
-                window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                var reference = new Window { Resources = resources, Style = (Style)theme[typeof(Window)] };
-                Assert.AreEqual(reference.Background, window.Background, mode);
-                Assert.AreEqual(reference.Foreground, window.Foreground, mode);
-                reference.Close();
-
-                var card = (Brush)theme["CardBackgroundFillColorDefaultBrush"];
-                Assert.IsNull(window.PhotoViewport.Background);
-                Assert.AreEqual(Visibility.Visible, window.RefreshFooter.Visibility);
-                Assert.AreEqual(hasPhoto ? theme["SystemFillColorCautionBackgroundBrush"] : card,
-                    window.RefreshFooter.Background);
-                Assert.AreEqual(window.Foreground, window.RefreshFeedback.Foreground);
-                Assert.AreEqual(Visibility.Visible, window.RetryButton.Visibility);
-                Assert.IsTrue(window.RetryButton.IsEnabled);
-                Assert.AreEqual(hasPhoto ? Visibility.Collapsed : Visibility.Visible,
-                    window.ChooseFolderButton.Visibility);
-                if (!hasPhoto)
-                {
-                    Assert.IsTrue(window.ChooseFolderButton.IsEnabled);
-                    var hint = (SolidColorBrush)theme[SystemParameters.HighContrast
-                        ? "WindowForeground" : "TextFillColorSecondaryBrush"];
-                    Assert.AreEqual(hint.Color, ((SolidColorBrush)window.FolderHintText.Foreground).Color);
-                }
-            }
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    /// <summary>
-    /// Checks the retry button's accessible label, help text, tooltip, and shortcut assignments.
-    /// </summary>
-    private static void AssertRetryAction(MainWindow window, string label)
-    {
-        var retry = new ButtonAutomationPeer(window.RetryButton);
-        Assert.AreEqual(label, retry.GetName());
-        Assert.IsTrue(string.IsNullOrEmpty(retry.GetAcceleratorKey()));
-        Assert.AreEqual("F5, Alt+R", AutomationProperties.GetAcceleratorKey(window.RefreshButton));
-        Assert.AreEqual(((MainViewModel)window.DataContext).RefreshHistory, retry.GetHelpText());
-        Assert.AreEqual(label, window.RetryButton.ToolTip);
-    }
-
-    /// <summary>
-    /// Verifies that a failed refresh preserves cached photos and offers a way to retry.
-    /// </summary>
-    [DoNotParallelize]
-    [STATestMethod(UseSTASynchronizationContext = true)]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task RefreshWarningKeepsCachedPhotosAndOffersRecovery(bool unavailableFolder)
-    {
-        using var db = _workspace.CreateDbContext();
-        await db.Database.MigrateAsync();
-        var folder = _workspace.GetPath("Photos");
-        var backup = _workspace.GetPath("Backup");
-        var photo = WritePhoto(folder, "local.jpg", DateTime.UtcNow);
-        var downloader = new TestDownloader { Result = BingDownloadResult.Current };
-        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder }, bingDownloader: downloader);
-        await gallery.Initialization;
-        var window = new MainWindow(gallery);
-        try
-        {
-            if (unavailableFolder)
-            {
-                Directory.Move(folder, backup);
-                File.WriteAllText(folder, "Unavailable");
-            }
-            downloader.Result = BingDownloadResult.Failed;
-            List<GalleryFeedback> feedback = [];
-            gallery.AnnounceFeedback += feedback.Add;
-            await gallery.RefreshAsync(manual: true);
-
-            var footer = window.RefreshFooter;
-            footer.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            var width = window.MinWidth - 32;
-            footer.Measure(new Size(width, double.PositiveInfinity));
-            footer.Arrange(new Rect(0, 0, width, footer.DesiredSize.Height));
-            footer.UpdateLayout();
-
-            Assert.AreEqual(photo, gallery.SelectedImage?.Path);
-            Assert.AreEqual(photo, gallery.Images.Single().Path);
-            Assert.AreEqual(Visibility.Visible, window.RefreshFooter.Visibility);
-            Assert.IsGreaterThan(0d, window.RefreshWarningIcon.ActualWidth);
-            Assert.AreEqual(unavailableFolder ? "Folder unavailable." : "Could not update Bing wallpapers.",
-                window.RefreshFeedback.Text);
-            Assert.AreEqual(0d, window.RefreshStatusScroll.ScrollableHeight);
-            Assert.AreEqual(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(window.RefreshFeedback));
-            Assert.AreEqual(1, feedback.Count(item => item == GalleryFeedback.Refresh));
-            Assert.AreEqual(Visibility.Collapsed, window.ToastPanel.Visibility);
-            Assert.IsTrue(window.RetryButton.IsEnabled);
-            AssertRetryAction(window, unavailableFolder ? "Retry folder scan" : "Retry Bing");
-            Assert.AreEqual(unavailableFolder ? Visibility.Visible : Visibility.Collapsed,
-                window.ChooseFolderButton.Visibility);
-
-            if (unavailableFolder)
-            {
-                File.Delete(folder);
-                Directory.Move(backup, folder);
-            }
-            downloader.Result = BingDownloadResult.Current;
-            window.RetryButton.Command.Execute(null);
-            await gallery.RefreshAsync(manual: true);
-            CollectionAssert.AreEqual(unavailableFolder ? new[] { false } : new[] { false, true, true },
-                downloader.Checks);
-            footer.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            Assert.AreEqual(Visibility.Collapsed, window.RefreshFooter.Visibility);
-            Assert.AreEqual(photo, gallery.SelectedImage?.Path);
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    /// <summary>
     /// Checks that fixing an unavailable directory allows the scan to succeed.
     /// </summary>
     [TestMethod]
@@ -1590,6 +942,36 @@ public class MainViewModelTests
         Assert.IsTrue(viewModel.CanChooseFolder);
     }
 
+    [TestMethod]
+    public async Task ExitWaitsForActiveCheckAndDiscardsLateRefreshResults()
+    {
+        using var db = _workspace.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var downloader = new TestDownloader
+        {
+            Result = BingDownloadResult.Failed,
+            OnCheck = () =>
+            {
+                started.SetResult();
+                return release.Task;
+            }
+        };
+        var settings = new ApplicationSettings { BasePath = _workspace.GetPath("Photos"), AutomaticBingDownloads = true };
+        var gallery = CreateViewModel(db, settings, bingDownloader: downloader);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var stop = gallery.StopRefreshAsync();
+        Assert.AreSame(stop, gallery.RefreshAsync(manual: true));
+        Assert.IsFalse(stop.IsCompleted);
+        release.SetResult();
+        await stop;
+        Assert.HasCount(1, downloader.Checks);
+        Assert.IsFalse(gallery.IsRefreshing);
+        Assert.IsFalse(gallery.CanRetryRefresh);
+        Assert.AreEqual("Refresh stopped.", gallery.RefreshStatus);
+    }
+
     /// <summary>
     /// Verifies that stopping refresh prevents further scans until explicitly resumed.
     /// </summary>
@@ -1613,134 +995,6 @@ public class MainViewModelTests
     }
 
     /// <summary>
-    /// Checks that a failed preview disables wallpaper changes until a valid image loads.
-    /// </summary>
-    [DoNotParallelize]
-    [STATestMethod(UseSTASynchronizationContext = true)]
-    public async Task DamagedPreviewBlocksWallpaperUntilRetryOrAnotherPhotoLoads()
-    {
-        using var db = _workspace.CreateDbContext();
-        await db.Database.MigrateAsync();
-        var folder = _workspace.GetPath("Photos");
-        var damaged = WritePhoto(folder, "broken.jpg", DateTime.UtcNow);
-        var valid = Path.Combine(folder, "valid.jpg");
-        var encoder = new JpegBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(1920, 1080, 96, 96, PixelFormats.Bgr24, null,
-            new byte[1920 * 1080 * 3], 1920 * 3)));
-        using (var stream = File.Create(valid))
-        {
-            encoder.Save(stream);
-        }
-        List<string> applied = [];
-        var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder }, applied.Add);
-        await gallery.Initialization;
-        var brokenPhoto = gallery.Images.Single(photo => photo.Path == damaged);
-        var goodPhoto = gallery.Images.Single(photo => photo.Path == valid);
-        gallery.SelectedImage = brokenPhoto;
-        var window = new MainWindow(gallery)
-        {
-            ShowActivated = false, ShowInTaskbar = false, Left = -10000,
-            WindowStartupLocation = WindowStartupLocation.Manual, Width = 320, Height = 300
-        };
-        // Waits for the preview to load or report a decoding failure.
-        Task WaitForPreview() => WaitForDispatcherAsync(() =>
-            window.PreviewImage.Source is not null || window.PreviewImage.LoadFailed);
-
-        // Processes pending window callbacks until the photo command finishes.
-        async Task WaitForFileActionAsync()
-        {
-            // WPF commands can resume on the window dispatcher instead of the MSTest STA context.
-            await WaitForDispatcherAsync(() => gallery.FileAction.IsCompleted);
-            await gallery.FileAction;
-        }
-
-        // Pumps the WPF dispatcher until the condition is met or the test times out.
-        async Task WaitForDispatcherAsync(Func<bool> ready)
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            while (!ready())
-            {
-                await Task.Delay(10, timeout.Token);
-                window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            }
-        }
-
-        try
-        {
-            window.PhotoList.Visibility = Visibility.Collapsed;
-            window.Show();
-            await WaitForPreview();
-            Assert.IsTrue(window.PreviewImage.LoadFailed);
-            gallery.SetWallpaperCommand.Execute(null);
-            Assert.IsEmpty(applied);
-            Assert.IsFalse(gallery.SetWallpaperCommand.CanExecute(null));
-            Assert.IsTrue(gallery.ShowInFolderCommand.CanExecute(null));
-            Assert.IsTrue(window.RetryPreviewButton.IsVisible);
-            Assert.AreEqual(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(window.PreviewError));
-            Assert.AreEqual("Retry preview", new ButtonAutomationPeer(window.RetryPreviewButton).GetName());
-
-            File.Copy(valid, damaged, overwrite: true);
-            window.RetryPreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.IsFalse(gallery.SetWallpaperCommand.CanExecute(null));
-            await WaitForPreview();
-            Assert.IsFalse(window.RetryPreviewButton.IsVisible);
-            var details = $"1920 × 1080 px · {WallpaperImage.FormatSize(new FileInfo(valid).Length)}";
-            Assert.AreEqual(details, window.PhotoFileDetails.Text);
-            Assert.IsTrue(gallery.SetWallpaperCommand.CanExecute(null));
-            window.UpdateLayout();
-            Assert.AreEqual(details, window.PreviewImage.ToolTip);
-            Assert.IsGreaterThan(window.ActionRow.ActualWidth, window.Actions.ActualWidth +
-                window.PhotoFileDetails.ActualWidth + window.PhotoFileDetails.Margin.Left);
-            Assert.IsFalse(window.PhotoFileDetails.IsVisible);
-            window.Width = 1060;
-            await WaitForDispatcherAsync(() => window.PhotoFileDetails.IsVisible);
-            Assert.AreEqual(window.ActionRow.ActualWidth, window.PhotoFileDetails.TranslatePoint(
-                new Point(window.PhotoFileDetails.ActualWidth, 0), window.ActionRow).X, 1d);
-            window.Width = 320;
-            await WaitForDispatcherAsync(() => !window.PhotoFileDetails.IsVisible);
-            var wallpaper = (Button)window.Actions.Children[0];
-            Assert.IsTrue(wallpaper.IsVisible);
-            Assert.AreSame(gallery.SetWallpaperCommand, wallpaper.Command);
-            Assert.AreEqual("Set as wallpaper", new ButtonAutomationPeer(wallpaper).GetName());
-            AccessKeyManager.ProcessKey(PresentationSource.FromVisual(window), "S", false);
-            await WaitForFileActionAsync();
-            Assert.AreEqual(damaged, applied.Single());
-
-            gallery.SelectedImage = goodPhoto;
-            File.WriteAllText(damaged, "damaged again");
-            gallery.SelectedImage = brokenPhoto;
-            await WaitForPreview();
-            Assert.IsTrue(window.PreviewImage.LoadFailed);
-            Assert.IsEmpty(window.PhotoFileDetails.Text);
-            Assert.IsNull(window.PreviewImage.ToolTip);
-            Assert.IsFalse(wallpaper.IsEnabled);
-            AccessKeyManager.ProcessKey(PresentationSource.FromVisual(window), "S", false);
-            await WaitForFileActionAsync();
-            Assert.AreEqual(damaged, applied.Single());
-            gallery.SelectedImage = goodPhoto;
-            gallery.SelectedImage = brokenPhoto;
-            gallery.SelectedImage = goodPhoto;
-            Assert.IsFalse(gallery.SetWallpaperCommand.CanExecute(null));
-            await WaitForPreview();
-            Assert.AreEqual(details, window.PhotoFileDetails.Text);
-            Assert.IsTrue(gallery.SetWallpaperCommand.CanExecute(null));
-            ((IInvokeProvider)new ButtonAutomationPeer(wallpaper)).Invoke();
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-            await WaitForFileActionAsync();
-            CollectionAssert.AreEqual(new[] { damaged, valid }, applied);
-            File.Delete(valid);
-            AccessKeyManager.ProcessKey(PresentationSource.FromVisual(window), "S", false);
-            await WaitForFileActionAsync();
-            Assert.IsFalse(gallery.SetWallpaperCommand.CanExecute(null));
-            CollectionAssert.AreEqual(new[] { damaged, valid }, applied);
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    /// <summary>
     /// Verifies that a stale preview cannot enable wallpaper changes for a newer file.
     /// </summary>
     [TestMethod]
@@ -1753,11 +1007,16 @@ public class MainViewModelTests
         var gallery = CreateViewModel(db, new ApplicationSettings { BasePath = folder });
         await gallery.Initialization;
         var previous = gallery.SelectedImage!;
+        var enabled = false;
+        gallery.SetWallpaperCommand.CanExecuteChanged += (_, _) =>
+            enabled = gallery.SetWallpaperCommand.CanExecute(null);
         gallery.SetPreviewReady(previous, true);
+        Assert.IsTrue(enabled);
         Assert.IsTrue(gallery.SetWallpaperCommand.CanExecute(null));
 
         File.SetLastWriteTimeUtc(path, previous.ModifiedUtc.AddMinutes(1));
         await gallery.RefreshAsync();
+        Assert.IsFalse(enabled);
         Assert.IsFalse(gallery.SetWallpaperCommand.CanExecute(null));
         gallery.SetPreviewReady(previous, true);
         Assert.IsFalse(gallery.SetWallpaperCommand.CanExecute(null));
@@ -1829,7 +1088,7 @@ public class MainViewModelTests
         WritePhoto(folder, "picture.png", DateTime.UtcNow);
         List<NativeMethods.WallpaperStyle?> applied = [];
         var gallery = new MainViewModel(new ApplicationSettings { BasePath = folder }, new WallpaperLibrary(db),
-            NullLogger<MainViewModel>.Instance, action => action(), (_, position) => applied.Add(position));
+            NullLogger<MainViewModel>.Instance, (_, position) => applied.Add(position));
         await gallery.Initialization;
         gallery.SetPreviewReady(gallery.SelectedImage!, true);
         Assert.HasCount(0, applied);
@@ -1888,6 +1147,11 @@ public class MainViewModelTests
 
         Assert.AreEqual("Could not show the photo in File Explorer. Try again.", gallery.PhotoStatus);
         Assert.IsTrue(gallery.ShowInFolderCommand.CanExecute(null));
+        var announcements = new List<GalleryFeedback>();
+        gallery.AnnounceFeedback += announcements.Add;
+        gallery.ShowInFolderCommand.Execute(null);
+        await gallery.FileAction;
+        Assert.AreEqual(GalleryFeedback.Photo, announcements.Single());
     }
 
     /// <summary>
@@ -1895,7 +1159,7 @@ public class MainViewModelTests
     /// </summary>
     private static MainViewModel CreateViewModel(ApplicationDbContext db, ApplicationSettings settings,
         Action<string>? apply = null, Func<string, Task>? open = null, IBingDownloaderService? bingDownloader = null) =>
-        new(settings, new WallpaperLibrary(db), NullLogger<MainViewModel>.Instance, action => action(),
+        new(settings, new WallpaperLibrary(db), NullLogger<MainViewModel>.Instance,
             (path, _) => apply?.Invoke(path), open, bingDownloader)
         {
             AllowManualBingCheck = () => true

@@ -5,7 +5,7 @@
 <h1 align="center">Dayward Gallery</h1>
 
 <p align="center">
-  Your photos and daily Bing wallpapers, together on Windows 11.<br>
+  Your photos and daily Bing wallpapers, together on Windows 10 and 11.<br>
   Pick one for your desktop or let Windows rotate through the folder.
 </p>
 
@@ -27,10 +27,13 @@
 
 This guide describes the current code. Some features may differ from the [latest release][download].
 
+Dayward Gallery requires Windows 10 22H2 (build 19045) or later on x64.
+We recommend Windows 11 25H2 or later.
+
 1. **Install the app.** Download **DaywardGallery.exe** from **Assets** in the [latest release][download].
    Run it and confirm installation for your Windows account. The installer includes .NET.
    Clear **Start when I sign in** if you prefer to open the app yourself.
-2. **Choose a folder.** Keep `Pictures\DaywardGallery` or open **Settings** using the gear icon.
+2. **Choose a folder.** Keep `Pictures\DaywardGallery` or open **Settings** with **Alt+E**.
    Select **Browse…** or paste a full path into **Wallpaper folder**, then select **Save**.
    You can keep the quotes that File Explorer adds with **Copy as path**.
 3. **Set your wallpaper.** Select a photo. The app keeps the current Windows wallpaper
@@ -48,7 +51,7 @@ Reset leaves your photos and custom image count unchanged.
 
 1. Open **Settings** from the gallery or tray menu. Check the full path under **Windows slideshow**.
    If the folder does not exist, select **Save** to create it and apply all edits. Reopen **Settings**.
-2. Under **Windows slideshow**, select **Copy folder path**, then **Open Windows Background settings**.
+2. Under **Windows slideshow**, select **Copy folder path**, then **Open Background settings**.
    Neither action saves edits. Opening Windows settings leaves the clipboard unchanged.
 3. Under **Personalization > Background**, choose **Slideshow**, use the copied folder, and set
    [how often Windows changes the picture][background].
@@ -61,12 +64,12 @@ The gallery lists **JPEG, PNG, and BMP** files directly in your selected folder,
 Switching folders leaves your photos in place. The count beside **Wallpapers** includes every
 supported file, even while the list is loading. When you filter or search, it counts all matches.
 
-Select the magnifying glass in the search field to choose **All**, **Bing** or **Local**.
-The icon changes to a filter when you select Bing or Local. **Bing** shows photos with verified
+Use the source list below the search field to choose **All**, **Bing** or **Local**.
+**Bing** shows photos with verified
 Bing details. **Local** includes all other photos, even files with a Bing filename.
 
 Press **Ctrl+F** and type part of a filename or Bing title. Search ignores case and includes
-photos you have not scrolled to yet. Select **×** (Clear search) to return to the photo you selected
+photos you have not scrolled to yet. Select **Clear search** to return to the photo you selected
 before the search if it still matches the selected source. Changing folders resets both filters.
 
 The gallery shows the Bing publication date when available. Otherwise, it shows the file’s
@@ -78,8 +81,8 @@ type the first few letters of its displayed name. Use the Bing title when shown,
 Previews and brief confirmation messages fade in when Windows animation effects are on.
 Thumbnails appear immediately after loading.
 
-In a small window, choose **Show list** to select a wallpaper or access Settings. Choose
-**Show photo** to see the preview, credits and photo actions.
+In a small window, choose **List** to select a wallpaper or access Settings. Choose
+**Preview** to see the preview, credits and photo actions.
 
 The preview fills its frame without stretching the photo. The edges may be cropped
 in the preview. The original file stays unchanged.
@@ -105,12 +108,12 @@ to see the current activity, last folder scan and last successful Bing check.
   the last remaining photo.
 - If the gallery is empty, add JPEG, PNG, or BMP files directly to the folder shown and press **Alt+R**.
   The gallery skips subfolders.
-  You can also select **Choose folder…**.
+  You can also select **Choose folder**.
 - If a refresh fails while photos are visible, the warning stays below the gallery until
   the next check.
 - If a drive is slow, you can still select another photo. **Browse…** can take longer to open
   while Windows checks the folder. If you edit the path during the check, select **Browse…** again.
-- If the folder is unavailable, reconnect it and choose **Retry folder scan**, or select **Choose folder…**.
+- If the folder is unavailable, reconnect it and choose **Retry folder scan**, or select **Choose folder**.
 
 </details>
 
@@ -133,14 +136,14 @@ Bing receives a market code based on your Windows region and language. The insta
 checks GitHub for updates. Both services can see your IP address and app version.
 The app's download and update clients do not store or send cookies.
 
-To stop background requests, clear **Automatically download Bing wallpapers** and
+To stop background requests, clear **Download Bing wallpapers automatically** and
 **Automatically update Dayward Gallery** in **Settings**, then select **Save**.
 **Refresh** still contacts Bing. A manual update check contacts GitHub.
 Links you open in your browser use its privacy settings.
 
 ## Daily Bing wallpapers
 
-To stop automatic downloads, clear **Automatically download Bing wallpapers** in **Settings**
+To stop automatic downloads, clear **Download Bing wallpapers automatically** in **Settings**
 and save. Scheduled scans still find local photos. **Refresh** in the gallery or tray checks
 Bing once, even with automatic downloads off. **Retry folder scan** scans only local files.
 This setting does not affect existing photos, credits or app updates.
@@ -171,7 +174,7 @@ The pixel dimensions and file size appear to the right of the action buttons whe
 You can also hover over the preview to see them.
 If the title is missing or reads `Info`, the gallery uses the dated filename.
 
-- Select the arrow beside the photo title or press **Alt+P** to open **Photo source**
+- Select **Photo source** or press **Alt+P** to open **Photo source**
   and browse the available Bing links. Press **Esc** to return to the button.
 - Choose **Copy copyright text** to copy the caption and credit as plain text.
 
@@ -186,10 +189,11 @@ The tray icon stays the same during scans and app updates. Hover over it to see 
 status. If Windows pauses automatic Bing downloads, the message can stay visible until
 the next scan, even after you turn off Energy Saver or switch networks.
 
-**Double-click** the tray icon to hide or restore the gallery. **Right-click** to open the menu.
-A single left-click has no effect. The title bar **X** and **Hide to tray** keep the app running.
+A single left-click does nothing. **Double-click** to hide or restore the gallery.
+**Right-click** to open the compact menu. Press **Esc** or click outside to dismiss it.
+The title bar **X** and **Hide to tray** keep the app running.
 
-- Choose **More > Open wallpaper folder** to browse your files.
+- Choose **Open wallpaper folder** to browse your files.
 - Choose **Exit** to stop the app. If you have unsaved edits, choose **Return to Settings**
   or press **Esc** to keep editing. Choose **Discard and exit** to quit without saving.
   Open the app again from the Start menu.
@@ -257,9 +261,9 @@ Your photos, image history, and saved settings stay on this PC.
 
 ## Explore the code
 
-Dayward Gallery is a .NET 10 desktop app built with Windows Presentation Foundation (WPF) and
+Dayward Gallery is a .NET 10 desktop app built with WinUI 3 and
 the Model-View-ViewModel (MVVM) pattern. To see how they work together,
-[follow the Save command](docs/development.md#follow-a-wpf-command) from the Settings window
+[follow the Save command](docs/development.md#follow-a-winui-command) from the Settings window
 to the service that stores your preferences.
 
 [Build and run](docs/development.md#build-and-run) · [Run the tests](docs/development.md#automated-tests) ·
@@ -271,7 +275,7 @@ Dayward Gallery is an independent app by Ali Torabi. Microsoft does not endorse 
 affiliation with the project.
 
 The [MIT License](LICENSE.txt) covers the app. See the [third-party notices](THIRD-PARTY-NOTICES.txt)
-for dependencies. In the tray menu, choose **More > About Dayward Gallery…** to see the version.
+for dependencies. In the tray menu, choose **About** to see the version.
 Press <kbd>Alt</kbd> + <kbd>A</kbd> for the license or <kbd>Alt</kbd> + <kbd>T</kbd> for third-party notices.
 
 **Bing wallpapers are for personal, non-commercial use only.** Their copyright holders retain

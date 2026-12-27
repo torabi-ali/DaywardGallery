@@ -1,82 +1,85 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19045.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>$(TargetPlatformMinVersion)</SupportedOSPlatformVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <ApplicationIcon>Resources\logo.ico</ApplicationIcon>
+    <ApplicationManifest>Resources\app.manifest</ApplicationManifest>
   </PropertyGroup>
 
-  <PropertyGroup>
-    <UseWPF>true</UseWPF>
-    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
-    <UseWindowsForms>true</UseWindowsForms>
-    <OutputType>WinExe</OutputType>
+  <PropertyGroup Label="Application metadata">
+    <Version>1.6.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>Dayward Gallery</Product>
+    <AssemblyTitle>$(Product)</AssemblyTitle>
+    <Company>Ali Torabi</Company>
+    <Copyright>Copyright © 2019–2026 Ali Torabi</Copyright>
+    <Description>Browse local photos, set your wallpaper, and use your photo folder in a Windows slideshow.</Description>
+    <RepositoryUrl>https://github.com/torabi-ali/DaywardGallery</RepositoryUrl>
+    <NeutralLanguage>en-GB</NeutralLanguage>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
-  <PropertyGroup>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>true</SelfContained>
-    <PublishSingleFile>true</PublishSingleFile>
-    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
-    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  <PropertyGroup Label="Output paths">
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
-    <DebugType Condition="'$(Configuration)' == 'Release'">embedded</DebugType>
     <PublishDir>$(MSBuildProjectDirectory)\..\artifacts\windows\</PublishDir>
   </PropertyGroup>
 
-  <PropertyGroup>
-    <Version>1.5.0</Version>
-    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <Authors>Ali Torabi</Authors>
-    <Company>$(Authors)</Company>
-    <NeutralLanguage>en-GB</NeutralLanguage>
-    <AssemblyName>DaywardGallery</AssemblyName>
-    <Product>Dayward Gallery</Product>
-    <AssemblyTitle>Dayward Gallery</AssemblyTitle>
-    <ApplicationIcon>Resources\logo.ico</ApplicationIcon>
-    <ApplicationManifest>Resources\app.manifest</ApplicationManifest>
-    <Copyright>Copyright © 2019–2026 Ali Torabi</Copyright>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/torabi-ali/DaywardGallery</PackageProjectUrl>
-    <RepositoryType>git</RepositoryType>
-    <RepositoryUrl>https://github.com/torabi-ali/DaywardGallery</RepositoryUrl>
-    <Description>Browse local photos, set your wallpaper, and use your photo folder in a Windows slideshow.</Description>
+  <PropertyGroup Label="Self-contained Windows bundle">
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- The Windows App SDK requires MSIX tooling to embed WinUI resources in a single file. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>embedded</DebugType>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <!-- Compile separately so WinUI can reference the excluded Windows SDK assembly. -->
+    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Precompiling the Windows SDK adds substantial size for a small set of APIs. -->
     <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
   </ItemGroup>
 
-  <ItemGroup>
-    <EmbeddedResource Include="appsettings.json" LogicalName="appsettings.json" />
-    <EmbeddedResource Include="Resources/logo.png" LogicalName="logo.png" />
-    <EmbeddedResource Include="appsettings.Development.json" LogicalName="appsettings.Development.json" />
-    <EmbeddedResource Include="../LICENSE.txt" LogicalName="LICENSE.txt" />
-    <EmbeddedResource Include="../THIRD-PARTY-NOTICES.txt" LogicalName="THIRD-PARTY-NOTICES.txt" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Watch Include="@(Page)" />
-    <Using Remove="System.Drawing" />
-    <Using Remove="System.Windows.Forms" />
+  <ItemGroup Label="Source and test access">
+    <Using Remove="System.Drawing;System.Windows.Forms" />
     <InternalsVisibleTo Include="DaywardGallery.Tests" />
   </ItemGroup>
 
+  <ItemGroup Label="Settings and notices">
+    <EmbeddedResource Include="Resources/logo.png" LogicalName="logo.png" />
+    <EmbeddedResource Include="appsettings.json;appsettings.Development.json" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\LICENSE.txt;..\THIRD-PARTY-NOTICES.txt" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" PrivateAssets="all" TreatAsUsed="true" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.15" PrivateAssets="all" />
+    <!-- Keep WinUI private to the app but include its runtime assemblies in the installer. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" PrivateAssets="all" Publish="true" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.15" />
+
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" PrivateAssets="all" TreatAsUsed="true" />
+
     <PackageReference Include="Serilog.Enrichers.Thread" Version="4.0.0" />
     <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
     <PackageReference Include="Serilog.Settings.Configuration" Version="10.0.1" />
     <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
   </ItemGroup>
+
+  <Import Project="PublishedBundle.targets" />
 
 </Project>

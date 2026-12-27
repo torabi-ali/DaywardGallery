@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Security;
 using Microsoft.EntityFrameworkCore;
@@ -9,12 +8,29 @@ namespace DaywardGallery;
 internal static class Program
 {
     /// <summary>
-    /// Handles launch arguments and initializes application services before starting WPF.
+    /// Handles launch arguments and initializes application services before starting WinUI.
     /// </summary>
     [STAThread]
     private static int Main(string[] args)
     {
-        if (!StartupExtensions.IsSingleFile && args is [WindowsNotifications.DevelopmentArgument])
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19045))
+        {
+            // Exit promptly so an older updater can restore the previous executable.
+            if (args is not [WindowsInstallation.ConfirmInstallArgument, ..] and not ["--verify-publish"])
+            {
+                Forms.MessageBox.Show("Dayward Gallery requires Windows 10 22H2 (build 19045) or later.",
+                    WindowsInstallation.ProductName, Forms.MessageBoxButtons.OK, Forms.MessageBoxIcon.Error);
+            }
+            return 1;
+        }
+
+        // Check the actual bundle without touching the user's install or profile.
+        if (args is ["--verify-publish"])
+        {
+            return StartupExtensions.IsPublished && StartupExtensions.EnvironmentName == "Production" ? 0 : 1;
+        }
+
+        if (!StartupExtensions.IsPublished && args is [WindowsNotifications.DevelopmentArgument])
         {
             Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", "Development");
             args = [];
@@ -30,8 +46,8 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            var title = StartupExtensions.IsSingleFile ? $"{WindowsInstallation.ProductName} installation" : WindowsInstallation.DisplayName;
-            MessageBox.Show(ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+            var title = StartupExtensions.IsPublished ? $"{WindowsInstallation.ProductName} installation" : WindowsInstallation.DisplayName;
+            Forms.MessageBox.Show(ex.Message, title, Forms.MessageBoxButtons.OK, Forms.MessageBoxIcon.Error);
             return 1;
         }
 
@@ -39,7 +55,7 @@ internal static class Program
         {
             var configuration = StartupExtensions.CreateConfiguration(StartupExtensions.IsDevelopment);
             using var logger = StartupExtensions.CreateLogger(WindowsInstallation.LogDirectory, configuration);
-            // Wallpaper work can still use the services when WPF exits.
+            // Wallpaper work can still use the services when WinUI exits.
             ServiceProvider services;
             try
             {
@@ -56,15 +72,15 @@ internal static class Program
         {
             if (!installation.IsStartingUpdate)
             {
-                MessageBox.Show(ex.GetBaseException().Message, WindowsInstallation.DisplayName,
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                Forms.MessageBox.Show(ex.GetBaseException().Message, WindowsInstallation.DisplayName,
+                    Forms.MessageBoxButtons.OK, Forms.MessageBoxIcon.Error);
             }
             return 1;
         }
     }
 
     /// <summary>
-    /// Loads preferences, handles pending updates, and migrates the database before running WPF.
+    /// Loads preferences, handles pending updates, and migrates the database before running WinUI.
     /// </summary>
     private static int RunApplication(IServiceProvider services)
     {
@@ -101,9 +117,7 @@ internal static class Program
                 logger.LogWarning(ex, "Could not apply the Windows startup choice. {FailureReason}", ex.Message);
             }
 
-            var app = new App(services);
-            app.InitializeComponent();
-            return app.Run();
+            return App.StartWinUI(services);
         }
         catch (Exception ex)
         {
@@ -111,9 +125,9 @@ internal static class Program
             // Let the waiting helper roll back without waiting for a dialog.
             if (!services.GetRequiredService<WindowsInstallation>().IsStartingUpdate)
             {
-                MessageBox.Show($"{WindowsInstallation.DisplayName} stopped because of an error.\n\n"
+                Forms.MessageBox.Show($"{WindowsInstallation.DisplayName} stopped because of an error.\n\n"
                     + $"{ex.GetBaseException().Message}\n\nLog folder\n{WindowsInstallation.LogDirectory}",
-                    WindowsInstallation.DisplayName, MessageBoxButton.OK, MessageBoxImage.Error);
+                    WindowsInstallation.DisplayName, Forms.MessageBoxButtons.OK, Forms.MessageBoxIcon.Error);
             }
             return 1;
         }
@@ -173,11 +187,7 @@ internal static class Program
         {
             try
             {
-                using var folder = Process.Start(new ProcessStartInfo
-                {
-                    FileName = Path.GetDirectoryName(path)!,
-                    UseShellExecute = true
-                });
+                WindowsShell.Open(Path.GetDirectoryName(path)!);
             }
             catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
             {

@@ -6,6 +6,8 @@ namespace DaywardGallery.Presentation.Settings;
 
 public class WallpaperSetupViewModel : BaseViewModel
 {
+    private enum FolderOperation { Save, Open, Copy }
+
     private const string BackgroundSettingsUri = "ms-settings:personalization-background";
     private const string StartupRetryMessage = "Windows could not change the sign-in setting. Select Save to try again.";
     private const string ResetMessage = "Select Save to apply the default folder, sign-in choice, automatic Bing "
@@ -22,6 +24,11 @@ public class WallpaperSetupViewModel : BaseViewModel
     private readonly Action<bool>? _updatesChanged;
     private string _wallpaperFolder;
     private bool _startupNeedsRetry;
+    private volatile bool _closed;
+
+    internal Task FolderAction { get; private set; } = Task.CompletedTask;
+    internal bool IsCheckingFolder { get; private set; }
+    internal void Close() => _closed = true;
 
     public string WallpaperFolder
     {
@@ -37,7 +44,10 @@ public class WallpaperSetupViewModel : BaseViewModel
             RaisePropertyChanged(nameof(WallpaperFolder));
             RaisePropertyChanged(nameof(FullFolderPath));
             ShowFeedback(folderError: HasFolder() ? null : "Enter a folder path or select Browse.");
-            CommandManager.InvalidateRequerySuggested();
+            OpenFolderCommand.NotifyCanExecuteChanged();
+            CopyPathCommand.NotifyCanExecuteChanged();
+            OpenBackgroundSettingsCommand.NotifyCanExecuteChanged();
+            NotifyEditCommands();
         }
     }
 
@@ -89,16 +99,24 @@ public class WallpaperSetupViewModel : BaseViewModel
         _gallerySettingsChanged = gallerySettingsChanged;
         _updatesChanged = updatesChanged;
         _wallpaperFolder = savedSettings.BasePath;
+
+        OpenFolderCommand = new(() => StartFolderAction(FolderOperation.Open), CanCheckFolder);
+        CopyPathCommand = new(() => StartFolderAction(FolderOperation.Copy), CanCheckFolder);
+        OpenBackgroundSettingsCommand = new(OpenBackgroundSettings, HasFolder);
+        ResetCommand = new(ResetToDefaults, () => !IsCheckingFolder && DiffersFrom(_defaults));
+        SaveCommand = new(() => StartFolderAction(FolderOperation.Save),
+            () => CanCheckFolder() && (HasChanges || _startupNeedsRetry));
+        CancelCommand = new(() => CloseRequested?.Invoke());
+
         RunOnStartup = savedSettings.RunOnStartup;
         AutomaticUpdates = savedSettings.AutomaticUpdates;
         AutomaticBingDownloads = savedSettings.AutomaticBingDownloads;
+    }
 
-        OpenFolderCommand = new(OpenFolder, HasFolder);
-        CopyPathCommand = new(CopyPath, HasFolder);
-        OpenBackgroundSettingsCommand = new(OpenBackgroundSettings, HasFolder);
-        ResetCommand = new(ResetToDefaults, () => DiffersFrom(_defaults));
-        SaveCommand = new(Save, () => HasFolder() && (HasChanges || _startupNeedsRetry));
-        CancelCommand = new(() => CloseRequested?.Invoke());
+    private void NotifyEditCommands()
+    {
+        ResetCommand.NotifyCanExecuteChanged();
+        SaveCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -114,7 +132,7 @@ public class WallpaperSetupViewModel : BaseViewModel
             {
                 ShowFeedback();
             }
-            CommandManager.InvalidateRequerySuggested();
+            NotifyEditCommands();
         }
     }
 
@@ -207,36 +225,22 @@ public class WallpaperSetupViewModel : BaseViewModel
         ShowFeedback(HasChanges ? ResetMessage : _startupNeedsRetry ? StartupRetryMessage : null);
     }
 
-    /// <summary>
-    /// Validates and saves the draft before applying changes and closing Settings.
-    /// </summary>
-    private void Save()
+    private bool CanCheckFolder() => !IsCheckingFolder && HasFolder();
+
+    private async void StartFolderAction(FolderOperation operation)
     {
-        // A disconnected photo drive must not prevent changes to app preferences.
-        var folderPath = FolderSetting == _savedSettings.BasePath && Path.IsPathFullyQualified(FolderSetting)
-            ? _savedSettings.BasePath : GetFolderPath(create: true);
-        if (folderPath is not null && TrySave(folderPath))
+        if (!_closed && !IsCheckingFolder)
         {
-            CloseRequested?.Invoke();
+            FolderAction = UseFolderAsync(operation);
+            await FolderAction;
         }
     }
 
     /// <summary>
     /// Opens the draft directory in Explorer without saving it.
     /// </summary>
-    private void OpenFolder()
+    private void OpenFolder(string path)
     {
-        if (GetFolderPath(create: false) is not { } path)
-        {
-            return;
-        }
-
-        if (!Directory.Exists(path))
-        {
-            ShowFeedback(folderError: "Folder unavailable. Check the drive or select Save to create a new folder.");
-            return;
-        }
-
         try
         {
             _openShellTarget(path);
@@ -252,13 +256,8 @@ public class WallpaperSetupViewModel : BaseViewModel
     /// <summary>
     /// Copies the expanded folder path without creating the directory.
     /// </summary>
-    private void CopyPath()
+    private void CopyPath(string folderPath)
     {
-        if (GetFolderPath(create: false) is not { } folderPath)
-        {
-            return;
-        }
-
         try
         {
             _copyPath(folderPath);
@@ -297,41 +296,103 @@ public class WallpaperSetupViewModel : BaseViewModel
     /// <summary>
     /// Validates the draft path and optionally creates the destination folder.
     /// </summary>
-    private string? GetFolderPath(bool create)
+    private async Task UseFolderAsync(FolderOperation operation)
     {
         if (!HasFolder())
         {
             ShowFeedback(folderError: "Enter a folder path or select Browse.");
-            return null;
+            return;
         }
 
-        if (FullFolderPath is not { } path)
+        // Saving preferences must still work when the current photo drive is disconnected.
+        var unchanged = operation == FolderOperation.Save && FolderSetting == _savedSettings.BasePath
+            && Path.IsPathFullyQualified(FolderSetting);
+        var path = unchanged ? _savedSettings.BasePath : FullFolderPath;
+        if (path is null)
         {
             ShowFeedback(folderError: "Enter a full folder path or select Browse.");
-            return null;
+            return;
         }
 
+        if (!unchanged)
+        {
+            var folder = FolderSetting;
+            SetCheckingFolder(true);
+            string? error;
+            try
+            {
+                error = await Task.Run(() => _closed ? null : CheckFolder(path, operation));
+            }
+            finally
+            {
+                SetCheckingFolder(false);
+            }
+            if (_closed || folder != FolderSetting)
+            {
+                return;
+            }
+            if (error is not null)
+            {
+                ShowFeedback(folderError: error);
+                return;
+            }
+        }
+
+        switch (operation)
+        {
+            case FolderOperation.Open:
+                OpenFolder(path);
+                break;
+            case FolderOperation.Copy:
+                CopyPath(path);
+                break;
+            case FolderOperation.Save:
+                if (TrySave(path))
+                {
+                    CloseRequested?.Invoke();
+                }
+                break;
+        }
+    }
+
+    private void SetCheckingFolder(bool checking)
+    {
+        IsCheckingFolder = checking;
+        if (_closed)
+        {
+            return;
+        }
+        RaisePropertyChanged(nameof(IsCheckingFolder));
+        OpenFolderCommand.NotifyCanExecuteChanged();
+        CopyPathCommand.NotifyCanExecuteChanged();
+        NotifyEditCommands();
+    }
+
+    private string? CheckFolder(string path, FolderOperation operation)
+    {
         try
         {
             if (File.Exists(path))
             {
-                ShowFeedback(folderError: "A file already uses this path. Choose a folder instead.");
-                return null;
+                return "A file already uses this path. Choose a folder instead.";
             }
 
-            if (create)
+            if (operation == FolderOperation.Save)
             {
                 Directory.CreateDirectory(path);
             }
+            else if (operation == FolderOperation.Open && !Directory.Exists(path))
+            {
+                return "Folder unavailable. Check the drive or select Save to create a new folder.";
+            }
 
-            return path;
+            return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException or SecurityException)
         {
             _logger.LogWarning(ex, "Could not use the wallpaper folder. {FailureReason}", ex.Message);
-            ShowFeedback(folderError: "Check the folder path and permissions or choose another folder.");
-            return null;
+            return "Check the folder path and permissions or choose another folder.";
         }
     }
 
@@ -389,12 +450,14 @@ public class WallpaperSetupViewModel : BaseViewModel
             _applyStartup(_savedSettings);
             _logger.LogDebug("Applied the Windows startup choice.");
             _startupNeedsRetry = false;
+            SaveCommand.NotifyCanExecuteChanged();
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException)
         {
             _logger.LogWarning(ex, "Could not apply the Windows startup choice. {FailureReason}", ex.Message);
             _startupNeedsRetry = true;
+            SaveCommand.NotifyCanExecuteChanged();
             ShowFeedback($"Settings saved. {StartupRetryMessage}");
             return false;
         }
