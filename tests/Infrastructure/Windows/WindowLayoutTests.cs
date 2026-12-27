@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Windows.Foundation;
 
 namespace DaywardGallery.Tests.Infrastructure.Windows;
 
@@ -7,6 +8,24 @@ public class WindowLayoutTests
 {
     private static readonly Size Minimum = new(320, 300);
     private static readonly SavedWindow Gallery = new("Laptop", 120, 80, 1060, 590, false);
+
+    [TestMethod]
+    [DataRow(1.0)]
+    [DataRow(1.25)]
+    [DataRow(1.5)]
+    [DataRow(2.0)]
+    [DataRow(2.5)]
+    public void MonitorOffsetsRoundTripBetweenPixelsAndWpfUnits(double scale)
+    {
+        var area = new System.Drawing.Rectangle(-3840, 60, 3840, 2100);
+        var pixels = Gallery.FitPixels("Laptop", area, Minimum, scale);
+        Assert.AreEqual(-3840 + (int)(120 * scale), pixels.Left);
+        Assert.AreEqual(60 + (int)(80 * scale), pixels.Top);
+        // At 125%, 590 logical units occupy 737.5 pixels. Windows needs whole pixels.
+        var restored = SavedWindow.FromPixels("Laptop", area, pixels, scale, false);
+        Assert.AreEqual(Gallery with { Height = scale == 1.25 ? 590.4 : 590 }, restored);
+        Assert.AreEqual(pixels, restored.FitPixels("Laptop", area, Minimum, scale));
+    }
 
     /// <summary>
     /// Checks that each window restores its own saved placement.

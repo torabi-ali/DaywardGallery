@@ -16,7 +16,7 @@ internal sealed class WindowsNotifications(ILogger logger) : IDisposable
     private const string ActivatorId = "{BEBAFF84-D67A-457D-AD54-22D40FC39812}";
 
     // The single-file maintenance helper also needs the installed identity during uninstall.
-    private static readonly string AppId = StartupExtensions.IsSingleFile ? "DaywardGallery"
+    private static readonly string AppId = StartupExtensions.IsPublished ? "DaywardGallery"
         : WindowsInstallation.IsDevelopment ? DevelopmentAppId(WindowsInstallation.DataDirectory)
         : "DaywardGallery.Source";
     private static readonly string Protocol = AppId.ToLowerInvariant();
@@ -101,7 +101,7 @@ internal sealed class WindowsNotifications(ILogger logger) : IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (!StartupExtensions.IsSingleFile)
+        if (!StartupExtensions.IsPublished)
         {
             Unregister();
         }

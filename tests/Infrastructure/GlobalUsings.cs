@@ -1,6 +1,5 @@
 global using System.ComponentModel;
 global using System.Text.Json;
-global using System.Windows;
 global using DaywardGallery.Data;
 global using DaywardGallery.Infrastructure;
 global using DaywardGallery.Infrastructure.Windows;

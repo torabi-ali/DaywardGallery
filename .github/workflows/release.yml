@@ -35,7 +35,7 @@ jobs:
       - name: Build and test solution
         run: ./scripts/Test-Solution.ps1
 
-      - name: Package and verify Windows x64 executable
+      - name: Package Windows x64 and verify bundle and source modes
         run: ./scripts/Publish-Windows.ps1
 
       - name: Upload Windows executable
@@ -70,7 +70,6 @@ jobs:
           path: artifacts/windows
 
       - name: Verify and publish release
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-

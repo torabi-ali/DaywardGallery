@@ -24,6 +24,7 @@ public class WindowsInstallationTests
         var development = string.Equals(Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")?.Trim(),
             "Development", StringComparison.OrdinalIgnoreCase);
         Assert.AreEqual(development, WindowsInstallation.IsDevelopment);
+        Assert.IsFalse(StartupExtensions.IsPublished);
         Assert.IsFalse(WindowsInstallation.IsInstalled);
         Assert.AreEqual(development ? "Dayward Gallery Dev" : "Dayward Gallery", WindowsInstallation.DisplayName);
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

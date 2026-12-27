@@ -1,8 +1,8 @@
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using DaywardGallery.Presentation.Gallery;
 using DaywardGallery.Services.Wallpapers;
 using Microsoft.EntityFrameworkCore;
@@ -198,7 +198,7 @@ public class BingDownloaderServiceTests
         latest = latest.AddDays(daysAway);
 
         var viewModel = new MainViewModel(new ApplicationSettings { BasePath = folder }, new WallpaperLibrary(db),
-            NullLogger<MainViewModel>.Instance, action => action(), (_, _) => { }, bingDownloader: CreateService(handler, clock));
+            NullLogger<MainViewModel>.Instance, (_, _) => { }, bingDownloader: CreateService(handler, clock));
         await viewModel.Initialization;
 
         var expectedCount = Math.Min(15, daysAway);
@@ -262,11 +262,13 @@ public class BingDownloaderServiceTests
     /// Checks that missing or invalid UHD data triggers a standard JPEG download.
     /// </summary>
     [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
-    public async Task MissingOrInvalidUhdFallsBackToTheStandardJpeg(bool missing)
+    [DataRow("missing")]
+    [DataRow("invalid")]
+    [DataRow("png")]
+    public async Task MissingOrInvalidUhdFallsBackToTheStandardJpeg(string response)
     {
         var photo = CreateJpeg();
+        var invalid = response == "png" ? EncodeImage(ImageFormat.Png) : "Invalid image"u8.ToArray();
         var requests = new List<string>();
         using var handler = new StubHttpMessageHandler(request =>
         {
@@ -274,8 +276,8 @@ public class BingDownloaderServiceTests
             requests.Add(uri.PathAndQuery);
             return uri.AbsolutePath == "/HPImageArchive.aspx" ? Archive("20261206")
                 : uri.PathAndQuery == ImageUrl ? new HttpResponseMessage { Content = new ByteArrayContent(photo) }
-                : missing ? new HttpResponseMessage(HttpStatusCode.NotFound)
-                : new HttpResponseMessage { Content = new StringContent("Invalid image") };
+                : response == "missing" ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage { Content = new ByteArrayContent(invalid) };
         });
         var service = CreateService(handler, new TestClock(Start));
         var folder = Directory.CreateDirectory(_workspace.GetPath("Photos")).FullName;
@@ -426,7 +428,7 @@ public class BingDownloaderServiceTests
         });
         var downloader = CreateService(handler, new TestClock(Start));
         var viewModel = new MainViewModel(new ApplicationSettings { BasePath = folder }, new WallpaperLibrary(db),
-            NullLogger<MainViewModel>.Instance, action => action(), (_, _) => { }, bingDownloader: downloader)
+            NullLogger<MainViewModel>.Instance, (_, _) => { }, bingDownloader: downloader)
         {
             AllowManualBingCheck = () => true
         };
@@ -462,8 +464,8 @@ public class BingDownloaderServiceTests
     /// </summary>
     [TestMethod]
     [DataRow("A winter morning", "A winter morning")]
-    [DataRow("Info", "Bing-20261206.jpg")]
-    [DataRow(" INFO ", "Bing-20261206.jpg")]
+    [DataRow("Info", "A snowy field")]
+    [DataRow(" INFO ", "A snowy field")]
     public async Task ArchiveDetailsStayWithTheVerifiedPhotoAndKeepUnknownFields(string title, string expectedName)
     {
         var folder = Directory.CreateDirectory(_workspace.GetPath("Photos")).FullName;
@@ -478,6 +480,8 @@ public class BingDownloaderServiceTests
         var details = image.BingDetails!;
         Assert.AreEqual(expectedName, image.DisplayName);
         Assert.AreEqual("A snowy field (© Example Photographer)", details.Copyright);
+        Assert.AreEqual(expectedName == "A snowy field" ? "(© Example Photographer)" : details.Copyright,
+            details.DisplayCredit);
         Assert.AreEqual(new DateOnly(2026, 12, 6), details.PublishedOn);
         Assert.AreEqual("https://www.bing.com/search?q=winter", details.AboutUrl?.AbsoluteUri);
         Assert.IsNull(details.QuizUrl);
@@ -500,6 +504,71 @@ public class BingDownloaderServiceTests
         File.AppendAllText(image.Path, "replacement");
         Assert.IsNull((await restartedLibrary.ReadCachedAsync(folder, CancellationToken.None)).Single().BingDetails);
         Assert.IsNull((await restartedLibrary.RefreshAsync(folder, CancellationToken.None)).Single().BingDetails);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task BritishTitlesMatchPhotoIdsAcrossDatesAndSurviveOfflineRefresh(bool offlineFirst)
+    {
+        var folder = Directory.CreateDirectory(_workspace.GetPath("Photos")).FullName;
+        var library = new WallpaperLibrary(_db);
+        var offline = offlineFirst;
+        var downloads = 0;
+        var lookups = 0;
+        using var handler = new StubHttpMessageHandler(request =>
+        {
+            var uri = request.RequestUri!;
+            if (uri.AbsolutePath == "/th")
+            {
+                downloads++;
+                return new HttpResponseMessage { Content = new ByteArrayContent(CreateJpeg()) };
+            }
+
+            if (!uri.Query.Contains("mkt=en-GB", StringComparison.Ordinal))
+            {
+                return Page("20261206", "Lake_ROW123", "Info");
+            }
+
+            lookups++;
+            if (offline)
+            {
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            }
+
+            return uri.Query.Contains("idx=0", StringComparison.Ordinal)
+                ? Page("20261206", "LakeView_EN-GB456", "Wrong photo")
+                : Page("20261128", "Lake_EN-GB789", "Still waters");
+        });
+        var service = CreateService(handler, new TestClock(Start));
+        if (offlineFirst)
+        {
+            Assert.AreEqual(BingDownloadResult.Downloaded, await CheckAsync(service, folder));
+            Assert.AreEqual("Mountain lake", (await library.RefreshAsync(folder, CancellationToken.None)).Single().DisplayName);
+            offline = false;
+        }
+
+        var result = await service.CheckAsync(folder, true, CancellationToken.None);
+        Assert.AreEqual(offlineFirst ? BingDownloadResult.MetadataUpdated
+            : BingDownloadResult.Downloaded | BingDownloadResult.MetadataUpdated, result);
+        var image = (await library.RefreshAsync(folder, CancellationToken.None)).Single();
+        Assert.AreEqual("Still waters", image.DisplayName);
+        Assert.AreEqual("Mountain lake (© Artist)", image.BingDetails?.Copyright);
+        StringAssert.Contains(image.BingDetails!.ArchiveEntry, "Lake_ROW123");
+        offline = true;
+        Assert.AreEqual(BingDownloadResult.Current, await service.CheckAsync(folder, true, CancellationToken.None));
+        Assert.AreEqual("Still waters", (await library.ReadCachedAsync(folder, CancellationToken.None)).Single().DisplayName);
+        Assert.AreEqual(1, downloads);
+        Assert.AreEqual(offlineFirst ? 3 : 2, lookups);
+
+        static HttpResponseMessage Page(string startdate, string id, string title) => new()
+        {
+            Content = JsonContent.Create(new
+            {
+                images = new[] { new { startdate, url = ImageUrl, urlbase = "/th?id=OHR." + id, title,
+                    copyright = "Mountain lake (© Artist)" } }
+            })
+        };
     }
 
     /// <summary>
@@ -540,7 +609,7 @@ public class BingDownloaderServiceTests
         var downloader = CreateService(handler, new TestClock(Start));
         string? copied = null;
         var viewModel = new MainViewModel(new ApplicationSettings { BasePath = folder }, library,
-            NullLogger<MainViewModel>.Instance, action => action(), (_, _) => { }, bingDownloader: downloader,
+            NullLogger<MainViewModel>.Instance, (_, _) => { }, bingDownloader: downloader,
             copyText: text => copied = text);
         await viewModel.Initialization;
 
@@ -717,15 +786,15 @@ public class BingDownloaderServiceTests
     /// <summary>
     /// Encodes a small solid-color JPEG for photo integrity checks.
     /// </summary>
-    private static byte[] CreateJpeg(byte shade = 0)
+    private static byte[] CreateJpeg(byte shade = 0) => EncodeImage(ImageFormat.Jpeg, shade);
+
+    private static byte[] EncodeImage(ImageFormat format, byte shade = 0)
     {
-        var pixels = new byte[8 * 8 * 3];
-        Array.Fill(pixels, shade);
-        var source = BitmapSource.Create(8, 8, 96, 96, PixelFormats.Bgr24, null, pixels, 8 * 3);
-        var encoder = new JpegBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(source));
+        using var bitmap = new Bitmap(8, 8);
+        using var graphics = Graphics.FromImage(bitmap);
+        graphics.Clear(Color.FromArgb(shade, shade, shade));
         using var output = new MemoryStream();
-        encoder.Save(output);
+        bitmap.Save(output, format);
         return output.ToArray();
     }
 

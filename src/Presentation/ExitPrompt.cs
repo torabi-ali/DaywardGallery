@@ -1,5 +1,3 @@
-using System.Windows.Interop;
-using DaywardGallery.Presentation.Settings;
 using Forms = System.Windows.Forms;
 
 namespace DaywardGallery.Presentation;
@@ -13,24 +11,16 @@ internal sealed class ExitPrompt
     public string? Status { get; private set; }
     public Task Closed => _closed?.Task ?? Task.CompletedTask;
 
-    /// <summary>
-    /// Coordinates tray exit confirmation with any pending update.
-    /// </summary>
-    public bool ShowTrayExit(WallpaperSetupWindow? setup, Action<Window> showWindow,
+    internal bool ShowTrayExit(bool hasChanges, IntPtr owner, Action returnToSettings,
         Func<IntPtr, Forms.TaskDialogPage, Forms.TaskDialogButton> show, Action cancelUpdate) =>
-        Show("Confirm exit", () => ConfirmTrayExit(setup, showWindow, show), cancelUpdate);
+        Show("Confirm exit", () => !hasChanges || ConfirmDiscard(owner, returnToSettings, show), cancelUpdate);
 
     /// <summary>
     /// Checks whether unsaved settings may be discarded before exit.
     /// </summary>
-    private static bool ConfirmTrayExit(WallpaperSetupWindow? setup, Action<Window> showWindow,
+    private static bool ConfirmDiscard(IntPtr owner, Action returnToSettings,
         Func<IntPtr, Forms.TaskDialogPage, Forms.TaskDialogButton> show)
     {
-        if (setup?.ViewModel.HasChanges != true)
-        {
-            return true;
-        }
-
         var edit = new Forms.TaskDialogButton("&Return to Settings");
         var discard = new Forms.TaskDialogButton("&Discard and exit");
         var page = new Forms.TaskDialogPage
@@ -43,12 +33,12 @@ internal sealed class ExitPrompt
         };
         page.Buttons.Add(edit);
         page.Buttons.Add(discard);
-        if (show(new WindowInteropHelper(setup).Handle, page) == discard)
+        if (show(owner, page) == discard)
         {
             return true;
         }
 
-        showWindow(setup);
+        returnToSettings();
         return false;
     }
 

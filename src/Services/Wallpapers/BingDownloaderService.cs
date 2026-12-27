@@ -1,13 +1,12 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security;
 using System.Security.Cryptography;
-using System.Windows.Media.Imaging;
 using DaywardGallery.Data.Models;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Windows.Graphics.Imaging;
 
 namespace DaywardGallery.Services.Wallpapers;
 
@@ -124,7 +123,61 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             }
         }
 
+        if (latestDate is { } latest && market != "en-GB" && !timeout.IsCancellationRequested
+            && !result.HasFlag(BingDownloadResult.Paused))
+        {
+            await FillMissingTitlesAsync(latest);
+        }
+
         return (result, latestDate);
+
+        async Task FillMissingTitlesAsync(DateOnly latestDateInArchive)
+        {
+            try
+            {
+                // Include previously verified photos even when the regional check stopped at the latest date.
+                var daysAvailable = Math.Min(latestDateInArchive.DayNumber + 1, ArchivePageSize + OldestArchiveOffset);
+                var paths = Enumerable.Range(0, daysAvailable)
+                    .Select(days => PhotoPath(folder, latestDateInArchive.AddDays(-days))).ToArray();
+                var candidates = await library.ReadUntitledCandidatesAsync(paths, timeout.Token);
+                var missing = candidates.ToLookup(BingArchiveImage.MissingTitlePhotoId);
+                var ids = missing.Select(group => group.Key).OfType<string>().ToHashSet();
+                foreach (var offset in new[] { 0, OldestArchiveOffset })
+                {
+                    if (ids.Count == 0 || ShouldPause())
+                    {
+                        break;
+                    }
+
+                    var archive = await ReadArchiveAsync("en-GB", offset);
+                    foreach (var entry in archive?.Images?.Take(ArchivePageSize) ?? [])
+                    {
+                        if (entry.ValueKind != JsonValueKind.Object || BingArchiveImage.PhotoId(entry) is not { } id
+                            || BingArchiveImage.ReadTitle(entry) is not { } title || !ids.Remove(id))
+                        {
+                            continue;
+                        }
+
+                        foreach (var photo in missing[id])
+                        {
+                            photo.FallbackTitle = title;
+                            await library.SaveBingMetadataAsync(photo, timeout.Token);
+                            result |= BingDownloadResult.MetadataUpdated;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (IsDownloadFailure(ex) || ex is DbUpdateException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                logger.LogDebug(ex, "Could not retrieve optional Bing titles. Using regional captions.");
+            }
+        }
+
+        Task<BingArchive?> ReadArchiveAsync(string region, int offset) =>
+            client.GetFromJsonAsync<BingArchive>(
+                $"HPImageArchive.aspx?format=js&idx={offset}&n={ArchivePageSize}&mkt={Uri.EscapeDataString(region)}",
+                timeout.Token);
 
         // Records a pause when background requests must stop.
         bool ShouldPause()
@@ -149,9 +202,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             try
             {
                 logger.LogDebug("Requesting Bing archive page at offset {Offset}.", offset);
-                var archive = await client.GetFromJsonAsync<BingArchive>(
-                    $"HPImageArchive.aspx?format=js&idx={offset}&n={ArchivePageSize}&mkt={Uri.EscapeDataString(market)}",
-                    timeout.Token);
+                var archive = await ReadArchiveAsync(market, offset);
                 if (archive?.Images is not { } images || (offset == 0 && images.Length == 0))
                 {
                     throw new InvalidDataException("Bing returned an empty wallpaper list.");
@@ -221,6 +272,9 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         }
     }
 
+    private static string PhotoPath(string folder, DateOnly date) =>
+        Path.Combine(folder, $"Bing-{date.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}.jpg");
+
     /// <summary>
     /// Saves a new wallpaper or updates the credits for a matching local photo.
     /// </summary>
@@ -249,8 +303,7 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
             return BingDownloadResult.Current;
         }
 
-        var date = publishedOn.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-        var destination = Path.Combine(folder, $"Bing-{date}.jpg");
+        var destination = PhotoPath(folder, publishedOn);
         var existing = new FileInfo(destination);
         byte[]? existingHash = null;
         DateTime modifiedUtc = default;
@@ -378,13 +431,13 @@ internal sealed class BingDownloaderService(IHttpClientFactory clients, string s
         using var stream = new MemoryStream(bytes, writable: false);
         try
         {
-            var decoder = new JpegBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-            if (decoder.Frames.Count == 0)
-            {
-                throw new InvalidDataException("Bing returned an empty JPEG.");
-            }
+            using var input = stream.AsRandomAccessStream();
+            var decoder = await BitmapDecoder.CreateAsync(BitmapDecoder.JpegDecoderId, input)
+                .AsTask(cancellationToken);
+            // A readable header alone does not guarantee that the image can be decoded.
+            using var bitmap = await decoder.GetSoftwareBitmapAsync().AsTask(cancellationToken);
         }
-        catch (Exception ex) when (ex is FileFormatException or IOException or NotSupportedException
+        catch (Exception ex) when (ex is IOException or NotSupportedException
             or ArgumentException or System.Runtime.InteropServices.COMException)
         {
             throw new InvalidDataException("Bing returned an unreadable JPEG.", ex);

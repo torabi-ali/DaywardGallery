@@ -102,6 +102,11 @@ public sealed class WallpaperLibrary(ApplicationDbContext dbContext, ILogger<Wal
     internal Task<BingPhotoMetadata?> ReadBingMetadataAsync(string path, CancellationToken cancellationToken) =>
         dbContext.BingPhotoMetadata.AsNoTracking().SingleOrDefaultAsync(photo => photo.Path == path, cancellationToken);
 
+    internal Task<List<BingPhotoMetadata>> ReadUntitledCandidatesAsync(string[] paths, CancellationToken cancellationToken) =>
+        dbContext.BingPhotoMetadata.AsNoTracking()
+            .Where(photo => paths.Contains(photo.Path) && photo.FallbackTitle == null)
+            .ToListAsync(cancellationToken);
+
     /// <summary>
     /// Inserts or updates the Bing metadata for a photo.
     /// </summary>

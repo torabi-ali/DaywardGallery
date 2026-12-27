@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Net.Http;
 using System.Reflection;
 using DaywardGallery.Services.Wallpapers;
 using Microsoft.Data.Sqlite;
@@ -14,19 +12,18 @@ internal static class StartupExtensions
     private const string Development = "Development";
     private const string Production = "Production";
 
-    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = "An empty location identifies the release bundle.")]
-    internal static bool IsSingleFile => string.IsNullOrEmpty(typeof(StartupExtensions).Assembly.Location);
+    internal static bool IsPublished => AppContext.TryGetSwitch("DaywardGallery.Published", out var published) && published;
 
     internal static string EnvironmentName { get; } =
-        ResolveEnvironmentName(IsSingleFile, Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"));
+        ResolveEnvironmentName(IsPublished, Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"));
 
     /// <summary>
-    /// Selects the application environment and forces single-file builds to use Production.
+    /// Selects the application environment and forces published builds to use Production.
     /// </summary>
-    internal static string ResolveEnvironmentName(bool isSingleFile, string? environment)
+    internal static string ResolveEnvironmentName(bool isPublished, string? environment)
     {
         var name = environment?.Trim();
-        if (isSingleFile || string.IsNullOrEmpty(name) || name.Equals(Production, StringComparison.OrdinalIgnoreCase))
+        if (isPublished || string.IsNullOrEmpty(name) || name.Equals(Production, StringComparison.OrdinalIgnoreCase))
         {
             return Production;
         }

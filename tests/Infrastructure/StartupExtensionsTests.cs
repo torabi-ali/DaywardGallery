@@ -1,5 +1,3 @@
-using System.Net.Http;
-using DaywardGallery.Infrastructure.Windows;
 using DaywardGallery.Services.Wallpapers;
 
 namespace DaywardGallery.Tests.Infrastructure;
@@ -71,7 +69,7 @@ public class StartupExtensionsTests
     [DataRow("Development")]
     [DataRow(" development ")]
     [DataRow("Staging")]
-    public void SingleFileAlwaysUsesProduction(string? environment)
+    public void PublishedBundleAlwaysUsesProduction(string? environment)
     {
         Assert.AreEqual("Production", StartupExtensions.ResolveEnvironmentName(true, environment));
     }
@@ -85,6 +83,7 @@ public class StartupExtensionsTests
     public void EmbeddedSettingsControlFileOutput(string environmentName, bool expectDebug)
     {
         using var workspace = new TestWorkspace();
+        using var activity = new System.Diagnostics.Activity("test.refresh").Start();
         var directory = workspace.GetPath("Logs");
         var configuration = StartupExtensions.CreateConfiguration(environmentName == "Development");
         using (var logger = StartupExtensions.CreateLogger(directory, configuration))
@@ -94,7 +93,7 @@ public class StartupExtensionsTests
             app.LogTrace("Trace event");
             app.LogError(new IOException("Write failed"), "Settings error");
             app.LogDebug("Debug event");
-            app.LogInformation("Loaded {Count} photos", 42);
+            app.LogInformation(new EventId(201, "gallery.refresh.completed"), "Loaded {Count} photos", 42);
             var framework = factory.CreateLogger("Microsoft.EntityFrameworkCore.Database");
             framework.LogInformation("Filtered event");
             framework.LogWarning(new IOException("Test failure"), "Database warning");
@@ -110,6 +109,9 @@ public class StartupExtensionsTests
         StringAssert.Contains(output, "ERR |");
         StringAssert.Contains(output, "Write failed");
         StringAssert.Matches(output, new(@"INF \|\s*\d+ \|\s*DaywardGallery\.Test \| Loaded 42 photos"));
+        StringAssert.Contains(output, "gallery.refresh.completed");
+        StringAssert.Contains(output, activity.TraceId.ToString());
+        StringAssert.Contains(output, activity.SpanId.ToString());
         Assert.IsFalse(output.Contains("Filtered event"));
         StringAssert.Contains(output, "Database warning");
         StringAssert.Contains(output, "Test failure");

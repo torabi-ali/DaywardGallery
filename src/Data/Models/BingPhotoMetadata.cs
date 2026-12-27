@@ -12,4 +12,5 @@ internal sealed class BingPhotoMetadata
     public required string Market { get; set; }
     public required string ImageUrl { get; set; }
     public required string ArchiveEntry { get; set; }
+    public string? FallbackTitle { get; set; }
 }
